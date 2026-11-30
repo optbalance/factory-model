@@ -1,13 +1,14 @@
 # Sourced by bin/tracker, which has checked the arguments and set PRODUCT, TRACKER_STATE and t().
-# sync: one pass over the board (Module 11, item 5), under a lock per product. Plans, batches and
-# reworks run in the background, detached, so a pass takes seconds; the next pass sees how they
-# ended.
+# sync [--no-new|--no-forge]: one pass over the board (Module 11, item 5), under a lock per
+# product. bin/sync runs it after the forge's pass (bin/review sync): --no-new when that failed or
+# main is red, --no-forge when the forge is paused (the forge isn't asked, no task starts). Plans
+# and batches run in the background, detached, so a pass takes seconds; the next pass sees how
+# they ended.
 # State in $TRACKER_STATE/<key>: `plan` (a story's latest plan run dir) and `run` (a task's latest
 # run dir); runs/<timestamp>.exit holds a batch's fan-out exit code once it ends. A plan or batch
 # that died without finishing (a reboot) is started again: its lock tells (bin/lib/lock.sh).
-# Paused (bin/tracker pause): silent, unless run by hand, so a timer's log doesn't fill up
-if [ -f "$TRACKER_STATE/paused" ]; then [ -t 1 ] && echo "sync: paused (bin/tracker resume)"; exit 0; fi
-[ -n "${FACTORY_STARTED:-}" ] || die "start it through bin/start (bin/start bin/tracker sync <product-dir>): the reworks it starts need the secrets"
+flag=${1:-}
+[ -n "${FACTORY_STARTED:-}" ] || die "start it through bin/start (bin/start bin/sync <product-dir>): the planners and tasks it starts need the secrets"
 exec 9> "$TRACKER_STATE/sync.lock"
 flock -n 9 || { echo "sync: another sync of this product is running"; exit 0; }
 MAX_RUNNING=3
@@ -38,19 +39,13 @@ overlaps() {
   done; done; return 1
 }
 
-# 1. The forge: reworks, merges (main updated and verified), closed reviews. A failure here, or a
-# red main, means no new batch this pass.
-main_ok=1
-[ -z "$(git -C "$PRODUCT" for-each-ref 'refs/heads/factory/*')" ] \
-  || REWORK_DETACH=1 "$FACTORY_HOME/bin/review" sync "$PRODUCT" 9>&- || main_ok=0
-
 stories=$(t items)                                 # an assignment, so a failed call stops here
 declare -A sstatus skey                           # skey: a story's key by its lowercased key (depends_on)
 while IFS=$'\t' read -r -u 3 key status _; do
   [ -n "$key" ] || continue; sstatus[$key]=$status; skey[${key,,}]=$key
 done 3<<<"$stories"
 
-# 2. Each started task: where its run stands, and the status that goes with it.
+# 1. Each started task: where its run stands, and the status that goes with it.
 phase() {  # phase <task-run-dir>
   local rd=$1
   if merged "$(basename "$rd")"; then echo done
@@ -60,6 +55,7 @@ phase() {  # phase <task-run-dir>
     elif lock_held "$(dirname "$rd").lock"; then echo in-progress   # the batch is starting it
     elif [ -f "$(dirname "$rd").exit" ]; then echo failed  # the batch ended without a result for it
     else echo died; fi                                 # the batch died (a reboot): run it again
+  elif [ "$flag" = --no-forge ]; then echo wait     # the forge is paused: ask it after resume
   else
     case $("$FACTORY_HOME/bin/forge" status "$PRODUCT" "$rd" 2>/dev/null || echo error) in
       pending|approved) echo in-review ;;
@@ -92,7 +88,7 @@ for s in "${!sstatus[@]}"; do
       closed)      printf 'The review was closed without a merge. Edit the task or comment, then move it to todo to run it again from main.\n' | note "$key"
                    move "$key" blocked; want=blocked ;;
       died)        say "$key: its run stopped without finishing; it runs again"
-                   want=restart ;;                  # step 5 starts it again; its status stays in-progress
+                   want=restart ;;                  # step 4 starts it again; its status stays in-progress
       red)         { echo 'Not ready for review. Edit the task or comment, then move it to todo to run it again from main.'; echo; echo '```'
                      "$FACTORY_HOME/bin/collect" "$rd"; echo '```'; } | note "$key"
                    move "$key" blocked; want=blocked ;;
@@ -101,7 +97,7 @@ for s in "${!sstatus[@]}"; do
   done 3<<<"$tasks"
 done
 
-# 3. Each story in todo: plan it in the background, unless a plan runs already or its tasks have
+# 2. Each story in todo: plan it in the background, unless a plan runs already or its tasks have
 # started (a re-plan would cancel them). The plan moves the story itself (bin/lib/tracker/plan.sh).
 while IFS=$'\t' read -r -u 3 key status _; do
   [ "$status" = todo ] || continue
@@ -121,7 +117,7 @@ while IFS=$'\t' read -r -u 3 key status _; do
   say "$key: planning started, $rd"
 done 3<<<"$stories"
 
-# 4 and 5. Each story in in-progress: start the tasks that can run, up to MAX_RUNNING for the
+# 3 and 4. Each story in in-progress: start the tasks that can run, up to MAX_RUNNING for the
 # product. A task can run when its depends_on are merged (or are stories that are done), and its
 # touches overlap no running task's, nor one started now. A task in todo with a branch or worktree
 # was blocked and moved back by you: bin/cleanup first (its work goes to abandoned.patch).
@@ -137,9 +133,9 @@ deps_ok() {
     else merged "$d" || return 1; fi
   done < <(list "$1")
 }
-if [ $main_ok = 0 ]; then
+if [ "$flag" = --no-new ]; then
   say "no new tasks started: bin/review sync failed, or main is red (see above)"
-else
+elif [ "$flag" != --no-forge ]; then
   RUN="$FACTORY_HOME/runs/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$TRACKER_STATE/tasks"; started=()
   for key in $(for k in "${!tstatus[@]}"; do case "${tstatus[$k]}" in todo|restart) echo "$k" ;; esac; done | sort -V); do
     [ $running -lt $MAX_RUNNING ] || { say "$MAX_RUNNING tasks running; the rest wait"; break; }
@@ -168,7 +164,7 @@ else
   fi
 fi
 
-# 6. Each story in in-progress whose tasks are all done or canceled: done.
+# 5. Each story in in-progress whose tasks are all done or canceled: done.
 for s in "${!sstatus[@]}"; do
   [ "${sstatus[$s]}" = in-progress ] || continue
   n=0; open=0

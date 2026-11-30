@@ -6,9 +6,9 @@
 # runs/ whose worktree file points to <product-dir>-wt/<id>. Other people's factory/* branches and
 # pull requests on the same remote are never touched. product-dir defaults to the current repo.
 # Run it through bin/start when it may start a rework (remarks, sync): the agents need the secrets.
-# REWORK_DETACH=1: sync starts the reworks in the background and returns (bin/tracker sync).
+# REWORK_DETACH=1: sync starts the reworks in the background and returns (bin/sync).
 # sync, and approve in the pick mode, hold a lock per product while they merge, verify main and
-# clean up, so two of them (a timer's bin/tracker sync and you) can't do it to the same task at
+# clean up, so two of them (a timer's bin/sync and you) can't do it to the same task at
 # once; the second one says so and stops (exit 1). Started reworks don't hold it.
 set -euo pipefail
 FACTORY_HOME="$(cd "$(dirname "$0")/.." && pwd)"

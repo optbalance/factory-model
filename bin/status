@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # usage: status
 # What the factory is doing now: the jobs running in sandbox containers (bin/sandbox labels them),
-# and for each product with a tracker, its board passes (bin/tracker sync): on or paused, the
-# last one, and whether one runs now.
+# and per product, the factory's loop (bin/sync): whether its forge and tracker sides are on or
+# paused, the last pass, and whether one runs now.
 set -euo pipefail
 FACTORY_HOME="$(cd "$(dirname "$0")/.." && pwd)"
 . "$FACTORY_HOME/bin/lib/lock.sh"
@@ -32,18 +32,18 @@ case "$mode" in
   *) echo "  unknown: SANDBOX=$mode starts no containers" ;;
 esac
 
-echo; echo "BOARD PASSES"
-dirs=("$FACTORY_HOME"/runs/tracker/*/)
-if [ ! -d "${dirs[0]}" ]; then echo "  none yet"
+echo; echo "LOOP (bin/sync)"
+dirs=("$FACTORY_HOME"/runs/sync/*/)
+if [ ! -d "${dirs[0]}" ]; then echo "  no pass yet"
 else
-  { echo -e "  PRODUCT\tPASSES\tLAST\tNOW"
+  { echo -e "  PRODUCT\tFORGE\tTRACKER\tLAST\tNOW"
     for d in "${dirs[@]}"; do
       d=${d%/}; l=$d/sync.lock
-      if [ -f "$d/paused" ]; then on=paused; else on=on; fi    # bin/tracker pause|resume
+      side() { if [ -f "$d/$1.paused" ]; then echo paused; else echo on; fi; }   # bin/sync pause|resume
       # each pass opens the lock file, so its mtime is the last pass's start
       if [ -f "$l" ]; then last="$(ago "$(stat -c %Y "$l")") ago"; else last=never; fi
       if lock_held "$l"; then now=running; else now=idle; fi
-      echo -e "  $(basename "$d")\t$on\t$last\t$now"
+      echo -e "  $(basename "$d")\t$(side forge)\t$(side tracker)\t$last\t$now"
     done
   } | column -t -s $'\t'
 fi

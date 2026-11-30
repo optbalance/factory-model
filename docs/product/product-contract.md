@@ -227,7 +227,7 @@ Also:
   label, not inside a label group: an item takes only one label of a group.
 - **Code remarks go in the forge's review**, never in tracker comments. Tracker comments answer
   the planner's questions, or say what to change in a story or a blocked task.
-- the host signs in to the tracker, and a timer runs the factory's `bin/tracker sync` for the
+- the host signs in to the tracker, and a timer runs the factory's `bin/sync` for the
   product (factory contract, Steps 9 and 10).
 
 Only these keys. The file is read from `main` and parsed, never run, and never holds credentials

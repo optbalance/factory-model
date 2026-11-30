@@ -243,7 +243,7 @@ when it's fixed.
   its `tracker.project` team. But the story's one status is shared: today each labeled product's
   sync plans the story on `todo`, the first to finish moves it to `refined` (the others then never
   plan it), and the first whose tasks are all done moves it to `done`. So sync must run per board
-  over the products the timer line lists (`bin/tracker sync <dir> <dir>...`), and own the story's
+  over the products the timer line lists (`bin/sync <dir> <dir>...`), and own the story's
   status for all of them. Prerequisites, designed but not built: that sync, and from each product
   a one-line `product.summary` in `factory.properties` (the index) and a `## Peers` section in its `AGENTS.md` (each peer, server
   or client, and where the interface is defined). Possible fix, the star: a root planner (new role,

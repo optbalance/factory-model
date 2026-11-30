@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# usage: sync <product-dir>                                   one pass (run it through bin/start)
+#        sync pause|resume <product-dir> [forge|tracker]      stops or restarts a side (default: both)
+# The factory's loop for one product, run by a timer: the forge first (bin/review sync: reworks,
+# merges, main verified), then the board, if factory.properties names a tracker (bin/tracker sync).
+# Each side can be paused on its own. With the forge paused, the board pass neither asks the forge
+# nor starts tasks (a task ends by submitting to the forge); with the tracker paused, the board is
+# left alone and catches up on the first pass after resume.
+set -euo pipefail
+FACTORY_HOME="$(cd "$(dirname "$0")/.." && pwd)"; export FACTORY_HOME
+die() { echo "sync: $*" >&2; exit 2; }
+op=pass; case "${1:-}" in pause|resume) op=$1; shift ;; esac
+[ $# -ge 1 ] && [ -d "$1" ] || die "usage: sync <product-dir> | sync pause|resume <product-dir> [forge|tracker]"
+P="$(cd "$1" && pwd)"
+common=$(git -C "$P" rev-parse --path-format=absolute --git-common-dir)
+product=$(basename "$(dirname "$common")"); product=${product,,}; product=${product//[^a-z0-9._-]/-}   # as in bin/sandbox
+STATE="$FACTORY_HOME/runs/sync/$product"; mkdir -p "$STATE"
+
+if [ $op != pass ]; then
+  case "${2:-both}" in forge) sides=(forge) ;; tracker) sides=(tracker) ;; both) sides=(forge tracker) ;;
+    *) die "$op: forge or tracker, not '$2'" ;; esac
+  for s in "${sides[@]}"; do
+    if [ $op = pause ]; then touch "$STATE/$s.paused"; else rm -f "$STATE/$s.paused"; fi
+    echo "sync: $product $s ${op}d"
+  done
+  exit 0
+fi
+
+paused() { [ -f "$STATE/$1.paused" ]; }
+paused forge && paused tracker && { [ -t 1 ] && echo "sync: $product paused (bin/sync resume)"; exit 0; }
+[ -n "${FACTORY_STARTED:-}" ] || die "start it through bin/start (bin/start bin/sync <product-dir>): the agents it starts need the secrets"
+# A pass opens the lock file, so its mtime is the last pass's start (bin/status). Fd 8 is closed for
+# the steps: what they start in the background must not hold the lock.
+exec 8> "$STATE/sync.lock"
+flock -n 8 || { echo "sync: another sync of $product is running"; exit 0; }
+
+# 1. The forge. A failure here, or a red main, means no new tasks this pass.
+board=()
+if paused forge; then board=(--no-forge)
+elif [ -n "$(git -C "$P" for-each-ref 'refs/heads/factory/*')" ]; then
+  REWORK_DETACH=1 "$FACTORY_HOME/bin/review" sync "$P" 8>&- || board=(--no-new)
+fi
+
+# 2. The board
+paused tracker || [ "$("$FACTORY_HOME/bin/tracker" name "$P")" = none ] \
+  || exec "$FACTORY_HOME/bin/tracker" sync "$P" "${board[@]}" 8>&-

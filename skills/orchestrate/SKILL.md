@@ -18,7 +18,7 @@ You may commit to `main` only edited task files (step 4), and append to
 "$PWD"`: `local`, or a git host such as `github`.
 
 **Not with an issue tracker.** If `"$FACTORY_HOME/bin/tracker" name "$PWD"` isn't `none`, the
-board runs the product's stories: `bin/tracker sync`, from a timer, plans, runs, triages to
+board runs the product's stories: `bin/sync`, from a timer, plans, runs, triages to
 `blocked` and moves the cards, and running batches beside it would start the same tasks twice.
 Tell the user so, point them to the board (`blocked` items carry the factory's comment) and to
 `$FACTORY_HOME/docs/factory/operating-the-factory.md`, section 7, and stop.

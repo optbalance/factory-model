@@ -2852,30 +2852,42 @@ and 3. Your approvals are column moves: `open` → `todo` approves the story, `r
    existing branch or worktree stay. `bin/rework` reads the copy's path from the run dir's `task`
    as before; the reviewer gets the same path.
 
-5. **`bin/tracker sync <product-dir>`: one pass over the board** (built,
-   `bin/lib/tracker/sync.sh`). A script, not a skill (design rule 2): the planner is the only
-   model it adds, apart from the agents `fan-out` and `bin/rework` already run. Run it through
-   `bin/start`, like `bin/rework`. A paused product (`bin/tracker pause <product-dir>`, a
-   `paused` file in its state directory; `resume` removes it) gets an empty pass, silent unless
-   run from a terminal. Otherwise, under a lock per product (`flock`; a second sync exits at
-   once), in this order:
-   1. `bin/review sync` (Module 10), with `REWORK_DETACH=1` so reworks start in the background
-      instead of holding the pass. If it fails, or `main` is red, no new task starts this pass.
-   2. Each task in `in-progress` or `in-review` that the factory started (it has a `run`): merged
+5. **`bin/sync <product-dir>`: the factory's loop** (built). A script, not a skill (design rule
+   2): the planner is the only model it adds, apart from the agents `fan-out` and `bin/rework`
+   already run. Run it through `bin/start`, like `bin/rework`; the timer runs it (factory
+   contract, Step 10). Under a lock per product (`flock` on `runs/sync/<product>/sync.lock`; a
+   second pass exits at once), it runs the forge's pass, then the board's:
+   - **The forge:** `bin/review sync` (Module 10), when the product has `factory/*` branches, with
+     `REWORK_DETACH=1` so reworks start in the background instead of holding the pass.
+   - **The board:** `bin/tracker sync <product-dir>` (`bin/lib/tracker/sync.sh`), when
+     `factory.properties` names a tracker; `--no-new` when the forge's pass failed or `main` is
+     red, so no new task starts.
+
+   Each side can be paused on its own: `bin/sync pause|resume <product-dir> [forge|tracker]`
+   (both by default) keeps a `forge.paused` or `tracker.paused` file in `runs/sync/<product>/`.
+   The forge paused: `bin/review sync` doesn't run, and the board's pass gets `--no-forge`: it
+   doesn't ask the forge (tasks waiting on a review keep their status) and starts no task, since
+   a task ends by submitting to the forge; planning goes on. The tracker paused: the forge's pass
+   runs (reworks, merges), the board is left alone, and the first pass after resume catches up,
+   since it works out each task's status from its run, not from events. Both paused: an empty
+   pass, silent unless run from a terminal, so a timer's log doesn't fill up.
+
+   The board's pass, in this order:
+   1. Each task in `in-progress` or `in-review` that the factory started (it has a `run`): merged
       (git, not the status) → `done`; a rework running → `in-progress`, with a comment; submitted
       and waiting for you → `in-review`, with the review's link; review closed → `blocked`;
       anything else (red, the AI reviewer objects, or the batch ended without running it) →
       `blocked`, with `bin/collect`'s summary or the batch log's end.
-   3. Each story in `todo` with no plan running: `bin/tracker plan` in the background, detached
+   2. Each story in `todo` with no plan running: `bin/tracker plan` in the background, detached
       (`bin/lib/tracker/plan.sh`). It builds the planner's prompt (the story, the current tasks,
       the comments not given to a planner yet), runs the planner (item 3), then publishes, posts
       the planner's notes and moves the story to `refined`; or posts `QUESTIONS.md` and moves it
       to `blocked`. A failed plan is posted too and goes to `blocked`, so sync never retries it in
       a loop. The plan moves the story only if it is still `todo`. A story in `todo` whose tasks
       have started isn't planned again: `publish` would cancel them.
-   4. Each task in `todo` that has a branch or worktree from an earlier attempt (you moved it from
+   3. Each task in `todo` that has a branch or worktree from an earlier attempt (you moved it from
       `blocked`): `bin/cleanup` (the work goes to `abandoned.patch`).
-   5. Each story in `in-progress`: the batch. Tasks in `todo` whose `depends_on` are all merged
+   4. Each story in `in-progress`: the batch. Tasks in `todo` whose `depends_on` are all merged
       (git, not the status) or are `done` stories, with no `touches` overlapping a task in
       `in-progress` or `in-review` (not merged yet, so its files would conflict) or one started
       now, up to 3 in `in-progress` per product. Each is written to
@@ -2883,7 +2895,7 @@ and 3. Your approvals are column moves: `open` → `todo` approves the story, `r
       `## Comments from the user` (on a retry, your answers), moved to `in-progress`, and the
       batch goes to `fan-out` in the background with `FANOUT_RUN` set, so its run dir is known up
       front; `runs/<timestamp>.exit` holds fan-out's exit code when it ends.
-   6. Each story in `in-progress` whose tasks are all `done` or `canceled`: `done`. `main` was
+   5. Each story in `in-progress` whose tasks are all `done` or `canceled`: `done`. `main` was
       verified when each task merged.
 
    It keeps its own state next to the tracker's (contract, Step 6): `plan` (a story's latest plan

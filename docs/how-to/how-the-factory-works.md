@@ -207,15 +207,15 @@ tasks until the story's tasks are merged. Three rules hold for every task:
 
 With an issue tracker (`factory.properties`), the board replaces the session: a story's body is
 the spec, a task's body is its task file, and your approvals are card moves. A timer runs
-`bin/tracker sync`; each pass reads the board and starts what's due, in the background, and the
-next pass reports how it ended. Inside each task it's the same `fan-out` and `run-task` as above.
+`bin/sync`; each pass acts on the forge's reviews, then reads the board and starts what's due, in
+the background, and the next pass reports how it ended. Inside each task it's the same `fan-out` and `run-task` as above.
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor You
   participant Board as Tracker<br/>(stories, tasks)
-  participant Sync as bin/tracker sync<br/>(host, every few minutes)
+  participant Sync as bin/sync<br/>(host, every few minutes)
   participant Plan as Planner<br/>(sandbox)
   participant Run as fan-out + run-task<br/>(host, sandboxes)
   participant Forge as Forge<br/>(pull requests)

@@ -82,7 +82,7 @@ nano ~/.config/factory/env                         # add NAME=value lines: no sp
 
 Type secrets in an editor, not on the command line, where they'd land in your shell history.
 `bin/start` loads this file (or the one `FACTORY_ENV` names) into whatever it starts: the
-orchestrator, or a factory script such as `bin/tracker sync` from a timer (Step 10). `bin/sandbox`
+orchestrator, or a factory script such as `bin/sync` from a timer (Step 10). `bin/sandbox`
 and the tracker scripts also read a name from it when it is missing from the environment
 (`bin/lib/env.sh`). Mode 600 keeps the values from other users, not from programs
 running as you: the orchestrator session can read them.
@@ -130,15 +130,18 @@ fine-grained token with pull requests and contents on the product's repository);
 exports it, and `gh` uses it before the keyring. `git push` needs an SSH key without a
 passphrase, or a credential helper that needs no session, for the same reason.
 
-## Step 10. A timer for the board
+## Step 10. A timer for the factory's loop
 
-Only for a product whose `factory.properties` names a tracker. The board drives the factory only
-if something runs `bin/tracker sync` (`docs/how-to/building-the-factory.md`, Module 11): one
-crontab line per product, every 5 minutes. `crontab -e`, then:
+For a product whose `factory.properties` names a tracker, or a forge other than `local`. The
+board drives the factory, and the forge's reviews start reworks and merges, only if something
+runs `bin/sync` (`docs/how-to/building-the-factory.md`, Module 11): one crontab line per product,
+every 5 minutes. `crontab -e` opens your crontab in an editor; add:
 
 ```
-*/5 * * * * ~/factory-model/bin/start ~/factory-model/bin/tracker sync ~/projects/<product> >> ~/factory-model/runs/sync-<product>.log 2>&1
+*/5 * * * * ~/factory-model/bin/start ~/factory-model/bin/sync ~/projects/<product> >> ~/factory-model/runs/sync-<product>.log 2>&1
 ```
+
+`crontab -l` prints it, to check the line is there.
 
 - **Absolute paths.** cron starts in your home directory, with a bare `PATH` (`/usr/bin:/bin`):
   the host tools of Step 1, `docker` or `podman`, `curl` and `flock` must be there. The harness
@@ -151,13 +154,14 @@ crontab line per product, every 5 minutes. `crontab -e`, then:
   to do. An idle pass is one tracker call, so 5 minutes is cheap; it is also the longest you wait
   between moving a card and the factory acting on it.
 - **Overlaps are safe:** `sync` holds a lock per product, so a pass that runs long makes the next
-  one exit at once. Run `bin/tracker sync` by hand whenever you don't want to wait. `bin/review
+  one exit at once. Run `bin/start bin/sync <product-dir>` by hand whenever you don't want to wait. `bin/review
   sync` and approve in `bin/review` hold their own lock per product while they merge: if one of
   them is running, the other says so and stops, and a timer's pass starts no new task until the
   next one.
-- **To pause** a product, comment its line out. Runs already started finish; nothing new starts.
+- **To pause** the forge, the tracker or both, `bin/sync pause <product-dir> [forge|tracker]`,
+  and `resume`; the line stays. Runs already started finish. `bin/status` shows what's paused.
 
 Check, once, as cron would run it: `env -i HOME=$HOME PATH=/usr/bin:/bin ~/factory-model/bin/start
-~/factory-model/bin/tracker sync ~/projects/<product>` exits 0. To test the forge as a timer
+~/factory-model/bin/sync ~/projects/<product>` exits 0. To test the forge as a timer
 after a reboot would, add `DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent` before `gh auth
 status`.

@@ -50,7 +50,7 @@ file never holds credentials; how this machine signs in to the tracker belongs t
 bin/tracker name    <product-dir>                     the tracker's name
 bin/tracker <op>    <product-dir> [args...]           runs trackers/<name>/<op>.sh
 bin/tracker publish <product-dir> <story> <dir>       factory side: writes a plan's tasks (Step 4)
-bin/tracker sync    <product-dir>                     factory side: one pass over the board (Module 11)
+bin/tracker sync    <product-dir>                     factory side: one pass over the board (Module 11; `bin/sync` runs it)
 ```
 
 For a tracker operation it exports `FACTORY_HOME`, `PRODUCT`, `TRACKER_PROJECT`, `TRACKER_LABEL`
@@ -225,7 +225,7 @@ the backstop, not a way to share a board.
   model call, configured per harness, with the tracker's write access handed to an agent.
 - **Idempotent.** Writes go by key, `publish` matches tasks by id, comments are taken once, so a
   second `sync` with nothing new on the board does nothing.
-- **Triggers only wake the factory.** You, a timer or a webhook can start `bin/tracker sync`;
+- **Triggers only wake the factory.** You, a timer or a webhook can start `bin/sync`, which runs it;
   `sync` reads the board's real state and never a webhook's payload. A lost or repeated event
   costs nothing. `sync` holds a lock per product, so two wake-ups can't run it twice at once.
 - **Only the transitions of Step 3.** The factory never moves an item along any other transition,
