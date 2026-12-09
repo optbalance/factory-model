@@ -38,7 +38,9 @@ body="$RUNDIR/pr-body.md"
   if [ -n "$u" ]; then printf '\n---\n\nUsage: %s\n' "$u"; fi
 } > "$body"
 if [ -z "$pr" ]; then
-  url=$(gh pr create --base main --head "$branch" --title "factory: $id" --body-file "$body")
+  # The title starts "factory: <id> ": a squash merge's commit then still names the task (bin/lib/tracker/sync.sh, merged)
+  ticket=$(sed -n 's/^ticket:[[:space:]]*\([^[:space:]]*\).*/\1/p;T;q' "$RUNDIR/task.md" 2>/dev/null || true)
+  url=$(gh pr create --base main --head "$branch" --title "factory: $id${ticket:+ ($ticket)}" --body-file "$body")
   state_set pr "${url##*/}"; state_set url "$url"
   state_set answered "$(ls "$RUNDIR"/user-review-*.md 2>/dev/null | wc -l || true)"   # nothing to answer on a new PR
 else

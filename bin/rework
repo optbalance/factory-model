@@ -22,8 +22,8 @@ for rd in "$@"; do
   rd=$(cd "$rd" && pwd); id=$(basename "$rd")
   wt=$(cat "$rd/worktree" 2>/dev/null || true)
   [ -n "$wt" ] && [ -d "$wt" ] || { echo "rework: $id: no worktree (is $rd a task run dir?), skipped" >&2; continue; }
-  task=$(cat "$rd/task" 2>/dev/null || sed -n '1s/^Complete the task in \(.*\)\. Write REPORT.md.*/\1/p' "$rd/brief.md")
-  [ -n "$task" ] || { echo "rework: $id: can't tell its task file, skipped" >&2; continue; }
+  task=$rd/task.md                                 # run-task's copy
+  [ -f "$task" ] || { echo "rework: $id: no task.md (is $rd a task run dir?), skipped" >&2; continue; }
   product=$(dirname "$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir)")
   exec 8> "$rd/running.lock"                       # held by the rework below, released here
   flock -n 8 || { echo "rework: $id: the task is running already, skipped" >&2; exec 8>&-; continue; }

@@ -10,7 +10,9 @@ wt=$1; task=$2; rundir=$3; mkdir -p "$rundir"
 branch=$(git -C "$wt" symbolic-ref -q HEAD) || { echo "run-task: $wt is not on a branch" >&2; exit 2; }
 case $task in /*) [ -f "$task" ] ;; *) [ -f "$wt/$task" ] ;; esac \
   || { echo "run-task: task file $task not found (give it absolute, or relative to $wt)" >&2; exit 2; }
-echo "$task" > "$rundir/task"                    # for bin/rework
+# a copy of the task, so the run dir is whole on its own (bin/rework, the forges), wherever it moves
+src=$task; [[ $src = /* ]] || src=$wt/$task
+[ "$src" -ef "$rundir/task.md" ] || cp "$src" "$rundir/task.md"
 run() { "$FACTORY_HOME/bin/agent-run" "$@"; }
 verify() { "$FACTORY_HOME/bin/sandbox" --net none "$wt" "$rundir" -- scripts/verify > "$rundir/verify.log" 2>&1; }
 
@@ -52,7 +54,7 @@ user_reviews() { ls "$rundir"/user-review-*.md 2>/dev/null | paste -sd, - | sed 
 # Commit the work (REPORT.md stays out of the product's history), then have it reviewed.
 review() {
   git -C "$wt" add -A -- . ':(top,exclude)REPORT.md' || return 1
-  git -C "$wt" diff --cached --quiet || git -C "$wt" commit -qm "factory: $(basename "$task" .md)" || return 1
+  git -C "$wt" diff --cached --quiet || git -C "$wt" commit -qm "factory: $(basename "$rundir")" || return 1
   git -C "$wt" diff main...HEAD > "$rundir/diff.patch" || return 1
   { printf 'Task: %s\nDiff: %s\nReport: REPORT.md\n' "$task" "$rundir/diff.patch"
     [ "$1" = 1 ] || printf 'This is review round %s: the change was revised since your last review, and the diff file holds the whole change again. Review all of it.\n' "$1"

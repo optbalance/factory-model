@@ -5,7 +5,7 @@
 # and batches run in the background, detached, so a pass takes seconds; the next pass sees how
 # they ended.
 # State in $TRACKER_STATE/<key>: `plan` (a story's latest plan run dir) and `run` (a task's latest
-# run dir); runs/<timestamp>.exit holds a batch's fan-out exit code once it ends. A plan or batch
+# run dir), relative to $FACTORY_HOME/runs so the factory can move; runs/<timestamp>.exit holds a batch's fan-out exit code once it ends. A plan or batch
 # that died without finishing (a reboot) is started again: its lock tells (bin/lib/lock.sh).
 flag=${1:-}
 [ -n "${FACTORY_STARTED:-}" ] || die "start it through bin/start (bin/start bin/sync <product-dir>): the planners and tasks it starts need the secrets"
@@ -14,6 +14,10 @@ flock -n 9 || { echo "sync: another sync of this product is running"; exit 0; }
 MAX_RUNNING=3
 
 . "$FACTORY_HOME/bin/lib/lock.sh"
+# dir_get <key> <name> / dir_set <key> <name> <dir>: a run dir kept relative to runs/ (an absolute
+# value, written before that, is read as it is)
+dir_get() { local v; v=$(kv_get "$TRACKER_STATE/$1" "$2"); case $v in ''|/*) echo "$v" ;; *) echo "$FACTORY_HOME/runs/$v" ;; esac; }
+dir_set() { kv_set "$TRACKER_STATE/$1" "$2" "${3#"$FACTORY_HOME/runs/"}"; }
 say() { echo "$(date '+%F %T') sync: $*"; }          # dated: a timer appends passes to one log
 # detach <lock-file> <log> <command...>: runs it in the background, in its own session, holding
 # the lock on <lock-file> (taken here, before it starts) until it and its children end
@@ -60,6 +64,7 @@ phase() {  # phase <task-run-dir>
     case $("$FACTORY_HOME/bin/forge" status "$PRODUCT" "$rd" 2>/dev/null || echo error) in
       pending|approved) echo in-review ;;
       changes-requested|error) echo wait ;;         # the rework is starting (bin/review sync); or ask again next pass
+      merged) echo wait ;;                          # merged on the forge, main not pulled yet: done once it is
       closed) echo closed ;;
       *) echo red ;;                                # not submitted: red, or the AI reviewer objects
     esac
@@ -71,7 +76,7 @@ for s in "${!sstatus[@]}"; do
   tasks=$(t items "$s")
   while IFS=$'\t' read -r -u 3 key status _; do
     [ -n "$key" ] || continue
-    tstatus[$key]=$status; tstory[$key]=$s; trun[$key]=$(kv_get "$TRACKER_STATE/$key" run)
+    tstatus[$key]=$status; tstory[$key]=$s; trun[$key]=$(dir_get "$key" run)
     rd=${trun[$key]}
     case "$status" in in-progress|in-review) [ -n "$rd" ] || continue ;; *) continue ;; esac
     want=$(phase "$rd")
@@ -101,7 +106,7 @@ done
 # started (a re-plan would cancel them). The plan moves the story itself (bin/lib/tracker/plan.sh).
 while IFS=$'\t' read -r -u 3 key status _; do
   [ "$status" = todo ] || continue
-  rd=$(kv_get "$TRACKER_STATE/$key" plan)
+  rd=$(dir_get "$key" plan)
   if [ -n "$rd" ] && [ ! -f "$rd/exit" ]; then
     lock_held "$rd/running.lock" && { say "$key: planning"; continue; }
     say "$key: its plan stopped without finishing; planning again"
@@ -112,7 +117,7 @@ while IFS=$'\t' read -r -u 3 key status _; do
   fi
   base="$FACTORY_HOME/runs/plan-${key,,}"; mkdir -p "$base"
   rd="$base/$(( $(find "$base" -mindepth 1 -maxdepth 1 -type d | wc -l) + 1 ))"; mkdir "$rd"
-  kv_set "$TRACKER_STATE/$key" plan "$rd"
+  dir_set "$key" plan "$rd"
   PLAN_RUN=$rd detach "$rd/running.lock" "$rd/plan.log" "$FACTORY_HOME/bin/tracker" plan "$PRODUCT" "$key"
   say "$key: planning started, $rd"
 done 3<<<"$stories"
@@ -150,8 +155,9 @@ elif [ "$flag" != --no-forge ]; then
       "$FACTORY_HOME/bin/cleanup" "$PRODUCT" "$id" || { say "$key: cleaning up the earlier attempt failed, not run"; continue; }
     fi
     f="$TRACKER_STATE/tasks/$id.md"
-    { printf '%s\n' "$body"; c=$(t comments "$key"); [ -z "$c" ] || printf '\n## Comments from the user\n\n%s\n' "$c"; } > "$f"
-    kv_set "$TRACKER_STATE/$key" run "$RUN/$id"
+    # ticket: the task's key, for people (the pull request's title, bin/status); never its id
+    { printf '%s\n\nticket: %s\n' "$body" "$key"; c=$(t comments "$key"); [ -z "$c" ] || printf '\n## Comments from the user\n\n%s\n' "$c"; } > "$f"
+    dir_set "$key" run "$RUN/$id"
     if [ "${tstatus[$key]}" = restart ]; then
       printf 'The run stopped without finishing (the factory machine restarted?); it runs again from main.\n' | note "$key"
     else move "$key" in-progress || { say "$key: moving it failed, not run"; continue; }; fi

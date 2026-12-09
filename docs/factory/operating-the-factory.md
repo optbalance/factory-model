@@ -140,7 +140,8 @@ Pick a task: it shows the `collect` summary and the AI review, then the diff. Th
 - **re-queue:** the task file or the spec was wrong; the orchestrate skill rewrites it and runs
   the task again.
 
-On GitHub (`forge=github`), review the pull request: merge it, or send remarks as a review
+On GitHub (`forge=github`), review the pull request (titled `factory: <id> (<ticket key>)` when the
+board started the task): merge it, or send remarks as a review
 ("Review changes" → "Comment"; the review's text and line comments are the remarks), or close it
 to re-queue. The pull request is opened as you, and GitHub doesn't let you approve or request
 changes on your own, so "Comment" is how you send remarks. A colleague sends them with "Request
@@ -221,3 +222,17 @@ already started finish.
 | After changing a guard | `guards/test.sh`, with a new allow case and block case |
 | After changing a `Containerfile` | `bin/build-worker` for each product |
 | A token expires (Claude Code: yearly) | generate a new one, replace it in `~/.config/factory/env`, restart through `bin/start` (a timer picks it up on its next pass) |
+
+### Moving the factory
+
+The scripts find the factory from where they live, and its saved state stores run dirs relative
+to `runs/`, so the repo itself moves as it is. Entries outside it name the path; update each:
+
+1. Turn off the factory's timer (comment out its crontab line) and wait until `bin/status` shows
+   nothing running: a running job holds the old path.
+2. `mv` the repo.
+3. Update the old path in: the timer line (`bin/start`, `bin/sync`, the log), the shell alias or
+   `FACTORY_HOME` export, your harness's settings (Claude Code: the `Bash(<factory>/bin/*)`
+   permission in `~/.claude/settings.json`; Pi: the package entry in `~/.pi/agent/settings.json`),
+   and any harness plugin installed from a copy (agy: reinstall).
+4. `bin/check-factory`, `guards/test.sh`, then turn the timer back on.

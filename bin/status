@@ -22,10 +22,12 @@ case "$mode" in
       '{{.Label "factory.product"}}\t{{.Label "factory.job"}}\t{{.CreatedAt}}\t{{.Label "factory.rundir"}}')
     if [ -z "$rows" ]; then echo "  nothing"
     else
-      { echo -e "  PRODUCT\tJOB\tFOR\tRUN"
+      { echo -e "  PRODUCT\tJOB\tTICKET\tFOR\tRUN"
         while IFS=$'\t' read -r product job created rundir; do
+          # a task's copy (<run-dir>.md) names its ticket when the board started it (bin/lib/tracker/sync.sh)
+          ticket=$(sed -n 's/^ticket:[[:space:]]*\([^[:space:]]*\).*/\1/p;T;q' "$rundir.md" 2>/dev/null || true)
           # CreatedAt ends in a zone name date can't parse ("+0100 CET"): drop it
-          echo -e "  $product\t$job\t$(ago "$(date -d "${created% [A-Z]*}" +%s)")\t${rundir#"$FACTORY_HOME"/}"
+          echo -e "  $product\t$job\t${ticket:--}\t$(ago "$(date -d "${created% [A-Z]*}" +%s)")\t${rundir#"$FACTORY_HOME"/}"
         done <<<"$rows"
       } | column -t -s $'\t'
     fi ;;

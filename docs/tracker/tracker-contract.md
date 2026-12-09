@@ -170,6 +170,9 @@ key, id, and `created`, `updated` or `canceled`. Running it twice changes nothin
 - **Task ids** are `<story key, lowercased>-TT-short-name` (`eng-12-02-csv-export`): unique across
   stories, so they name branches (`factory/<id>`) and run dirs as before. The planner chooses them;
   the tracker's key for a task is never used as its id.
+  For people, the factory shows the key beside the id: the copy a task runs from gets a line
+  `ticket: <key>` when the board starts it, and the GitHub forge titles the pull request
+  `factory: <id> (<key>)`; `bin/status` shows it too.
 - **Bodies are Markdown for people and models.** A story's body is the spec; a task's body is
   the task, written like `templates/task.md` (a reference, not a format). The tracker may
   reformat a body (escape characters, change list markers, add blank lines), as long as each line
@@ -206,8 +209,8 @@ state helper uses them too). `$TRACKER_STATE` is
 | Key | Meaning |
 |---|---|
 | `comments` | the newest comment taken, so `comments.sh` gives each comment once |
-| `plan` | a story's latest plan run dir (`bin/tracker sync`) |
-| `run` | a task's latest run dir (`bin/tracker sync`) |
+| `plan` | a story's latest plan run dir, relative to `runs/` (`bin/tracker sync`) |
+| `run` | a task's latest run dir, relative to `runs/` (`bin/tracker sync`) |
 
 The keys a tracker uses and the factory's (`plan`, `run`) share the files, so a tracker never
 names a key `plan` or `run`. Because the state is on this

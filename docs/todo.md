@@ -298,3 +298,28 @@ when it's fixed.
   provider's `main` (see the star bullet above). Add `checks.sh` and the new status to the forge
   contract, a stub check result to its Step 8 test, and the board's reaction to the operating
   guide's "Work from the board" table.
+- **The factory uses your working checkout of the product as its `main`, so your uncommitted
+  edits stall it.** `bin/review sync` (`sync)` branch) pulls a forge merge only when the product
+  dir is a clean checkout of `main`; otherwise it prints "not a clean checkout of main" and
+  exits 1, but still runs `cleanup` (worktree and branch removed). `bin/sync` then passes
+  `--no-new`, and `bin/lib/tracker/sync.sh` reads "merged" from local `main` (`merged()`), so
+  while you have uncommitted work there: merged tasks aren't seen as merged, `main` isn't
+  verified, no new tasks start, and dependent tasks wait without a log line (`deps_ok` skips
+  silently). When you later commit and merge `origin/main` by hand, tasks start from a `main` no
+  one verified (`verify_main` runs only after a pull `bin/review sync` does itself). Seen on
+  2026-12-02: merges at 14:26 were not pulled until a manual merge at 14:53. Possible fix: the
+  factory keeps its own clone (or a worktree on `main`) of each product, never the checkout you
+  edit, and pulls and verifies it every pass; at least, log the skipped dependencies and say on
+  each pass that the checkout is dirty.
+- **Ticket status and git disagree, and the board pass acts on git alone.** `phase()` in
+  `bin/lib/tracker/sync.sh` only looks at tasks in `in-progress` or `in-review`; a `blocked` task
+  is never looked at again, even if its pull request is then merged. `deps_ok` decides a
+  task's `depends_on` by `merged()` on `main`, not by the dependency's ticket. So a task can be
+  `blocked` on the board while its work is in `main`, its dependents start and move to
+  `in-progress`, and its story never reaches `done` (step 5 needs every task `done`). Seen on
+  2026-12-02: TA-12 and TA-14 were blocked as "not ready for review" because GitHub's `merged`
+  had no case in `phase()` (fixed: it now waits until `main` is pulled), while TA-13, TA-15 and
+  TA-18, which depend on them, started at 14:55. Other paths still diverge: you merge a pull
+  request of a task that was blocked as red, or move a ticket by hand. Possible fix: git is the
+  source of truth; each pass moves any task whose id is in `main` to `done`, whatever its status
+  (`canceled` aside), before step 3, so a dependency counts as met only when its ticket says so too.

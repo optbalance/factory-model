@@ -2615,8 +2615,8 @@ rewriting them for another model only loses detail. The implementer reads your w
    - The AI review rounds keep counting (`review-4.md` after `review-3.md`). `status` and
      `verdict` are removed when the rework starts (the task shows as running) and written with
      its result; `calls.log` keeps every call.
-   - `run-task` also records the task file's path in `$RUNDIR/task`, so `bin/rework` needs only
-     the run dir.
+   - `run-task` also copies the task file to `$RUNDIR/task.md`, so `bin/rework` and the forges
+     need only the run dir, wherever the factory lives.
 
 4. **`bin/rework <run-dir>...`**, the counterpart of `fan-out` for existing worktrees: for each
    task, `remarks.sh`, then `run-task --rework` in the background (a lock in the run dir skips a

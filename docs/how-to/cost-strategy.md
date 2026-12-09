@@ -26,6 +26,17 @@ long-term cost comes from discipline and routing, not from buying hardware.
    | Input with no caching | $4 | 1× |
    | Output, including thinking | $20 | 5× |
 
+   That table is not the whole bill. Other things change the price:
+
+   | Kind | Examples |
+   |---|---|
+   | Multipliers on the whole request | Batch API ×0.5; fast mode ×2; US-only inference ×1.1; cloud platforms (Bedrock, Vertex) set their own prices. Older models charged a premium above 200k input tokens; current Claude models don't, but some other providers still use price tiers |
+   | Charges that aren't per token | Web search ($10 per 1,000 searches); hosted agent sessions (per hour); cache storage per hour at some other providers |
+   | Input you didn't write, billed as uncached input | Tool definitions and the provider's tool-use instructions, images and PDFs, message formatting |
+
+   Each response's usage data reports uncached input, cache writes (5-minute and 1-hour), cache
+   reads, output, server-tool calls, speed and region. Log every field, not only a total.
+
 4. **Cheap per token is not cheap in total.** Re-reads are 5% of the price, but you re-read millions
    of tokens, so they are often still the largest line on the bill (see the example below).
 5. **The cache only helps while it holds.** It is lost when:
