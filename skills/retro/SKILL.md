@@ -98,7 +98,8 @@ say so. If a cause can't be fixed yet, propose a `docs/todo.md` bullet instead.
 
 - Make each approved change. In the factory repo, run `bin/check-factory`, and `guards/test.sh`
   after a guard change.
-- Changes to the product's `AGENTS.md`, `scripts/verify` or tests go into the product repo; make
+- Changes to the product's `AGENTS.md`, `scripts/verify` or tests go into the product repo (the first
+  two into `<product-dir>-factory/` if that is where they live); make
   them only if the user asks, as their own commit on its `main`.
 - Update each log line's `fix:` with what changed (file, and the change in a few words), or
   `none: <why>` for what the user rejected.

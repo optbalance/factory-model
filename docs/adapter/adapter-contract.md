@@ -103,8 +103,8 @@ run.sh <cfg> <role> <workdir> <prompt> <rundir>
 It must:
 
 1. **Run the agent in `workdir`** with the prompt from `prompt` and the system prompt from
-   `$rundir/$role.system.md`. `agent-run` writes that file: the product's `AGENTS.md` as
-   committed on `main`, then `roles/<role>.md`. The adapter never reads `AGENTS.md` or `roles/`
+   `$rundir/$role.system.md`. `agent-run` writes that file: the product's `AGENTS.md`
+   (`bin/lib/product.sh` finds it), then `roles/<role>.md`. The adapter never reads `AGENTS.md` or `roles/`
    itself. If the harness has no system-prompt flag, put the file first in the prompt, so it
    stays a stable prefix.
 2. **Load nothing from the worktree or the host except the work itself.** Ignore project config

@@ -32,7 +32,7 @@ Write every task for this:
 
 ## 1. Read
 
-Read the spec, the product's `AGENTS.md` and the documents it points to. *With a tracker:* the
+Read the spec, the product's `AGENTS.md` (if the repo has none: `../<repo directory>-factory/AGENTS.md`) and the documents it points to. *With a tracker:* the
 spec is `"$FACTORY_HOME/bin/tracker" read "$PWD" <story>`, and on a re-plan, its current tasks are
 `items "$PWD" <story>`, each read by its key. If the spec leaves a
 behavior question open that a task depends on, settle it with the user now and update the spec.

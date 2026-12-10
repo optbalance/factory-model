@@ -96,6 +96,17 @@ when it's fixed.
   a throwaway GitHub repository, or with a real task: install `gh`, `gh auth login`, add
   `factory.properties` with `forge=github`, then follow Module 10's "Try it", including a squash
   merge and running `bin/review sync` twice.
+- **The GitHub forge can't work through a fork.** It knows one repository, the remote
+  `forge.remote` names in `factory.properties`, and uses it both to push `factory/<id>` and to open
+  the pull request (`forges/github/submit.sh`; `GH_REPO` in `forges/github/lib.sh`). On a product
+  you can't push to, neither choice works: with the original as the remote the push is refused;
+  with your fork, the pull request opens inside the fork, where the maintainers never see it.
+  Possible fix: a second, optional key naming the remote to push to (`forge.push-remote`, default
+  `forge.remote`), read by `bin/forge` and exported beside `FORGE_REMOTE`. Only the branch's push,
+  its `ls-remote` check and its removal (`submit.sh`, `discard.sh`) use it; the fetch, the rebase,
+  `GH_REPO` and `bin/review sync`'s pull of `main` stay on the original. `gh pr create` then needs
+  `--head <fork owner>:factory/<id>`. Document the key in the product contract (Step 6) and the
+  forge contract (Step 1).
 - **Task ids and branch names are unreadable when a tracker's story keys are opaque.** The tracker
   contract (`docs/tracker/tracker-contract.md`, Step 5) builds a task id from its story's key:
   `<story key, lowercased>-TT-short-name`, and the id names the branch (`factory/<id>`), the run

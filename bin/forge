@@ -3,7 +3,7 @@
 #        forge remote <product-dir>        the remote it pushes to
 #        forge <submit|status|remarks|merge|discard> <product-dir> <task-run-dir>
 # Runs one operation of the product's forge (docs/forge/forge-contract.md). The forge is named in
-# the product's factory.properties, as committed on main; without the file it is `local`.
+# the product's factory.properties (bin/lib/product.sh finds it); without the file it is `local`.
 set -euo pipefail
 FACTORY_HOME="$(cd "$(dirname "$0")/.." && pwd)"; export FACTORY_HOME
 die() { echo "forge: $*" >&2; exit 2; }

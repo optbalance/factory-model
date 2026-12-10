@@ -112,14 +112,15 @@ on the host, never in a sandbox, with the host's own sign-in:
 
 Never put a forge token in `config/sandbox-env`: agents never talk to the forge.
 
-A product whose `factory.properties` names a tracker needs the host signed in to it the same way:
+A product whose `factory.properties` names a hosted tracker needs the host signed in to it the same way:
 tracker calls run on the host, through `bin/tracker`, never in a sandbox.
 
 | Tracker | Needs |
 |---|---|
+| `files` | nothing: its board is a directory on this machine |
 | `linear` | `curl` and `jq` on the host; a personal API key (Linear's settings, Security & access) of a member of the product's team, in the secrets file (Step 6) as `LINEAR_API_KEY=<key>` |
 
-Check it with `bin/tracker items ~/projects/<product>`: it lists the team's stories. Never put a
+Check it with `bin/tracker items ~/projects/<product>`: it lists the product's stories. Never put a
 tracker token in `config/sandbox-env` either: the planner writes files, and `bin/tracker` writes
 them to the tracker. The factory acts as you on the board (`docs/todo.md` lists a dedicated user).
 

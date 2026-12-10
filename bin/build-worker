@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # usage: build-worker <product-dir> [harness...]
 # Builds the worker image for one product, one layer at a time, each FROM the previous one:
-#   toolchain   the product's toolchain.Containerfile, as committed on main
+#   toolchain   the product's toolchain.Containerfile (bin/lib/product.sh); the build context is main
 #   base        the factory base layer, sandbox/Containerfile
 #   <harness>   adapters/<harness>/Containerfile, for each harness named (default: those in config/routing.json)
 # Layers are tagged factory-worker-<product>:<layer>; the last is also tagged :latest, which bin/sandbox runs.
@@ -31,8 +31,9 @@ done
 # build from main, like fan-out: uncommitted changes never reach the image
 src=$(mktemp -d); trap 'rm -rf "$src"' EXIT
 git -C "$p" archive main | tar -x -C "$src"
-[ -f "$src/toolchain.Containerfile" ] \
-  || { echo "build-worker: toolchain.Containerfile is not committed on main in $p" >&2; exit 1; }
+. "$FACTORY_HOME/bin/lib/product.sh"
+[ -f "$src/toolchain.Containerfile" ] || product_file "$p" toolchain.Containerfile > "$src/toolchain.Containerfile" \
+  || { echo "build-worker: toolchain.Containerfile is neither committed on main in $p nor in $(product_aux "$p")/" >&2; exit 1; }
 
 img="factory-worker-$product"
 "$engine" build -t "$img:toolchain" -f "$src/toolchain.Containerfile" "$src"

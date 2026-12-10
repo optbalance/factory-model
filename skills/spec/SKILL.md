@@ -20,7 +20,7 @@ factory's `bin/start`.
 
 ## 1. Learn the ground
 
-Before asking anything, read the product's `AGENTS.md` and the documents it points to, the
+Before asking anything, read the product's `AGENTS.md` (if the repo has none: `../<repo directory>-factory/AGENTS.md`) and the documents it points to, the
 existing specs in `docs/specs/` (with a tracker: the stories, `"$FACTORY_HOME/bin/tracker" items
 "$PWD"`, and the bodies of related ones with `read <key>`), and the code the feature will touch. Don't ask what the code
 can answer; ask what only the user can decide.

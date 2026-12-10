@@ -21,8 +21,8 @@ with every forge.
 
 ## Step 1. How a forge is chosen and called
 
-A product names its forge in `factory.properties` at its root, committed on `main` (product
-contract, Step 5). Without the file the forge is `local`:
+A product names its forge in `factory.properties`, committed on `main` or in
+`<product-dir>-factory/` (product contract, Step 6). Without the file the forge is `local`:
 
 ```properties
 forge=github          # local | github
@@ -121,7 +121,7 @@ With a throwaway product whose remote is a local bare repo (`git config
 url.<bare-repo>.insteadOf <forge URL>`), and the forge's CLI replaced by a stub that logs its
 calls:
 
-1. `bin/forge name` reads `factory.properties` from `main`, ignores keys it doesn't use, and stops
+1. `bin/forge name` reads `factory.properties` from `main`, else from `<product-dir>-factory/`, ignores keys it doesn't use, and stops
    on an unknown forge.
 2. `submit.sh` pushes and opens the review; a second call updates it; a branch someone else
    pushed is refused; unpushed `main` commits are refused.

@@ -5,7 +5,7 @@
 #        tracker plan <product-dir> <story>             plans the story with the headless planner
 #        tracker sync <product-dir> [--no-new|--no-forge]   one pass over the board (bin/sync runs it)
 # Runs one operation of the product's issue tracker (docs/tracker/tracker-contract.md). The tracker
-# is named in the product's factory.properties, as committed on main; without it, it is `none`.
+# is named in the product's factory.properties (bin/lib/product.sh finds it); without it, it is `none`.
 set -euo pipefail
 FACTORY_HOME="$(cd "$(dirname "$0")/.." && pwd)"; export FACTORY_HOME
 die() { echo "tracker: $*" >&2; exit 2; }

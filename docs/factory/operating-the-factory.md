@@ -171,13 +171,38 @@ timer runs `bin/sync` every few minutes, and each pass acts on what changed:
 
 | You | The factory, on the next pass |
 |---|---|
-| Write a story (status `open`) labeled `factory:<product>`, or have the `spec` skill write it | nothing: `open` is yours; a story without the label is never seen |
+| Write a story (status `open`) labeled `factory:<product>` (no label on a `files` board), or have the `spec` skill write it | nothing: `open` is yours; a story without the label is never seen |
 | Move the story to `todo` | plans it headless: tasks on the story and `refined`, or questions as a comment and `blocked` |
 | Answer in comments (on the story or its tasks), move it back to `todo` | plans it again with your comments; a task that stays keeps its id and is updated, a dropped one is `canceled` |
 | Move the story to `in-progress` | runs its tasks, at most 3 at a time, by `depends_on` and `touches`; each goes `in-progress`, then `in-review` with the pull request's link, or `blocked` with the reason |
 | Review the pull request: merge, request changes, or close | `done`; a rework (`in-progress`, then `in-review` again); or `blocked` |
 | Edit a `blocked` task or comment on it, move it to `todo` | runs it again from `main`, with your comments; the earlier attempt is kept as `abandoned.patch` |
 | Move a task to `canceled` | leaves it; the story is `done` when every task is `done` or `canceled` |
+
+### The `files` board
+
+With `tracker=files` there is no server: the board is `<product-dir>-factory/board/`, one folder per
+item, and you move a card by moving its folder to another status:
+
+```
+board/stories/<status>/SHOP-3/description.md         the spec; its first "# " heading is the title
+board/stories/<status>/SHOP-3/comments/<any>.md      one file per comment
+board/tasks/<status>/SHOP-3-1/...                    task 1 of SHOP-3, the same layout
+```
+
+```bash
+bin/tracker items ~/projects/shop                              # lists the stories, and creates the board
+bin/tracker write ~/projects/shop - - "CSV export" < spec.md   # a new story in open; prints its key
+cd ~/projects/shop-factory/board
+mv stories/open/SHOP-3 stories/todo/                           # approve it: the factory plans it
+echo "Use ISO dates." > stories/blocked/SHOP-3/comments/answer.md
+```
+
+- **Comment in a new `.md` file**, never in one of the factory's: those are skipped. A comment you
+  edit after it was taken is given again.
+- **Move, don't copy.** A card in two statuses stops the board until you remove one.
+- **Never delete a story or task**, move it to `canceled`: a deleted number is given out again.
+- By hand, name a story's folder `SHOP-<n>`, `<n>` a number no story has; other names are skipped with a warning.
 
 Rules of the board:
 

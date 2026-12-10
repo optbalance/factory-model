@@ -31,7 +31,7 @@ tasks() {
     printf '%s\t%s\n' "$id" "$rd"
   done
 }
-. "$FACTORY_HOME/bin/lib/lock.sh"
+. "$FACTORY_HOME/bin/lib/lock.sh"; . "$FACTORY_HOME/bin/lib/product.sh"
 running() { run_alive "$1"; }                           # its first run or a rework
 fstatus() { "$FACTORY_HOME/bin/forge" status "$P" "$1" 2>/dev/null || echo error; }
 # lock / unlock: the merge lock (see the header), on fd 6; in the product's git dir, so it is one
@@ -47,7 +47,8 @@ verify_main() {
   local wt="$P-wt/main-check" rd; rd="$FACTORY_HOME/runs/main-check-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$rd"; git -C "$P" worktree remove --force "$wt" 2>/dev/null || true
   git -C "$P" worktree add -q --detach "$wt" main
-  local r=0; "$FACTORY_HOME/bin/sandbox" --net none "$wt" "$rd" -- scripts/verify > "$rd/verify.log" 2>&1 || r=1
+  local r=0
+  { product_place "$wt" scripts/verify && "$FACTORY_HOME/bin/sandbox" --net none "$wt" "$rd" -- scripts/verify; } > "$rd/verify.log" 2>&1 || r=1
   git -C "$P" worktree remove --force "$wt"
   if [ $r = 0 ]; then echo "review: main verified"; else echo "review: main is RED after the merge, don't start a batch: $rd/verify.log" >&2; fi
   return $r

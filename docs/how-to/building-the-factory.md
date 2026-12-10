@@ -113,7 +113,7 @@ factory-model/
 ├── skills/                    # Agent Skills (SKILL.md): spec, plan, orchestrate, retro
 ├── guards/                    # neutral guard scripts + their tests
 ├── bin/                       # start, sandbox, build-worker, agent-run, run-task, fan-out, collect, metrics, forge, tracker, rework, review, eval, check-product, check-factory
-│   └── lib/                   # helpers the scripts source: env.sh (secrets), properties.sh (factory.properties), state.sh (state files), lock.sh (is a run alive), task.sh (task fields), tracker/ (publish, plan, sync)
+│   └── lib/                   # helpers the scripts source: env.sh (secrets), product.sh (where a product's files are), properties.sh (factory.properties), state.sh (state files), lock.sh (is a run alive), task.sh (task fields), tracker/ (publish, plan, sync)
 ├── adapters/
 │   ├── pi/
 │   │   ├── Containerfile      # Pi layer of the worker image
@@ -2535,7 +2535,7 @@ rewriting them for another model only loses detail. The implementer reads your w
    forge=local          # local | github
    forge.remote=origin  # the remote that submit pushes to (not used by local)
    ```
-   - Read from `main` (`git show main:factory.properties`), so a branch can't change where its
+   - Read from `main`, else from `<product-dir>-factory/` (`bin/lib/product.sh`), so a branch can't change where its
      own pull request goes.
    - **Parsed, never `source`d:** sourcing would run product-repo content as code on the host,
      outside the sandbox, and agents write to the product repo. A strict parser accepts only

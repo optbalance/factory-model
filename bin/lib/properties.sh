@@ -1,9 +1,10 @@
 # Sourced by bin/forge (and bin/tracker). A product's factory.properties (product contract, Step 6),
-# as committed on main, so a branch can't change it for itself. Parsed, never sourced: it is product
-# content, and this runs on the host.
+# as bin/lib/product.sh finds it. Parsed, never sourced: it is product content, and this runs on the
+# host.
 # This file only parses. Each reader asks for its own keys, with their defaults and value patterns,
 # and ignores the rest, so a new module adds keys without changing this file or the other readers.
 # A misspelled key is ignored too: its default applies.
+. "$FACTORY_HOME/bin/lib/product.sh"
 declare -A PROPS=()
 
 # props_load <product-dir>: reads key=value lines into PROPS; comments and blank lines are skipped.
@@ -16,7 +17,7 @@ props_load() {
     [[ $line =~ ^([A-Za-z0-9._-]+)[[:space:]]*=[[:space:]]*(.*)$ ]] \
       || { echo "factory.properties line $n: expected key=value" >&2; return 1; }
     PROPS[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
-  done < <(git -C "$1" show main:factory.properties 2>/dev/null || true)
+  done < <(product_file "$1" factory.properties || true)
 }
 
 # props_get <key> <default> <pattern>: prints the key's value, or the default, if it matches the

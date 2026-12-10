@@ -14,7 +14,12 @@ case $task in /*) [ -f "$task" ] ;; *) [ -f "$wt/$task" ] ;; esac \
 src=$task; [[ $src = /* ]] || src=$wt/$task
 [ "$src" -ef "$rundir/task.md" ] || cp "$src" "$rundir/task.md"
 run() { "$FACTORY_HOME/bin/agent-run" "$@"; }
-verify() { "$FACTORY_HOME/bin/sandbox" --net none "$wt" "$rundir" -- scripts/verify > "$rundir/verify.log" 2>&1; }
+. "$FACTORY_HOME/bin/lib/product.sh"
+# scripts/verify from beside the repo, when main has none: here for the agents, and again before each
+# verify, so what judges the work is never the agent's version of it
+place_verify() { product_place "$wt" scripts/verify; }
+place_verify || { echo "run-task: no scripts/verify to judge the work" >&2; exit 2; }
+verify() { { place_verify && "$FACTORY_HOME/bin/sandbox" --net none "$wt" "$rundir" -- scripts/verify; } > "$rundir/verify.log" 2>&1; }
 
 if [ $rework = 0 ]; then
   { printf 'Complete the task in %s. Write REPORT.md as it specifies.\n' "$task"

@@ -3,7 +3,8 @@
 What a product repo must provide before the factory can develop it. Work through the steps in
 order; each one says what to add, why the factory needs it, and which file in
 `factory-model/templates/` to start from. Templates are starting points: copy, then adapt them
-to the product. Everything here lives in the **product** repo.
+to the product. Everything here lives in the **product** repo, or beside it when you can't commit
+there (below).
 
 | Step | Product file | Template | Required |
 |---|---|---|---|
@@ -14,6 +15,37 @@ to the product. Everything here lives in the **product** repo.
 | 5 | `toolchain.Containerfile` | `templates/toolchain.Containerfile` | with `SANDBOX=docker` (default) or `podman` |
 | 6 | `factory.properties` | — | when you review on a forge such as GitHub, or work from an issue tracker |
 | 7 | Commit on `main` and check | — | always |
+
+### Where the files live
+
+The factory looks for each of `AGENTS.md`, `scripts/verify`, `toolchain.Containerfile` and
+`factory.properties` in two places, file by file:
+
+1. committed on `main`: the normal place, versioned with the code and shared with everyone;
+2. else in **`<product-dir>-factory/`**, beside the repo, under the same path.
+
+Use the second for a product you don't own, or whose history must not mention the factory. The repo
+then needs no factory commit, and no pull request carries one:
+
+```
+~/projects/shop/                      the product, untouched
+~/projects/shop-factory/              yours: not in the product's git
+├── AGENTS.md
+├── scripts/verify                    executable
+├── toolchain.Containerfile
+├── factory.properties                tracker=files, tracker.project=SHOP (Step 6)
+└── board/                            the files tracker's stories and tasks; the factory creates it
+```
+
+- A file on `main` always wins; an uncommitted file in the checkout counts for nothing.
+- Edits in `<product-dir>-factory/` apply at once, to running tasks too. Make the directory a git
+  repo of its own if you want a history.
+- `scripts/verify` has to be in the worktree, so the factory copies it there, again before each
+  verify run, and lists it in the clone's `.git/info/exclude` (local, never pushed). Only that one
+  file is copied: it can't call other scripts of yours.
+- `toolchain.Containerfile` is still built with `main` as its context: `COPY` takes the product's
+  files.
+- `docs/specs/` has no second place. Use a tracker: `files` (Step 6) needs no account or server.
 
 ---
 
@@ -178,8 +210,9 @@ work in a session, with the `spec`, `plan` and `orchestrate` skills.
 # factory.properties (the defaults are shown)
 forge=local          # local | github
 forge.remote=origin  # the remote the factory pushes task branches to (not used by local)
-tracker=none         # none | linear
-tracker.project=     # with a tracker: the team, project or board new tasks go to (Linear: the team's key, ENG)
+tracker=none         # none | files | linear
+tracker.project=     # with a tracker: the team, project or board new tasks go to (Linear: the team's key, ENG;
+                     # files: the prefix of its keys, SHOP)
 ```
 
 ### The forge
@@ -225,13 +258,16 @@ Also:
   share a team or board. With Linear, create it twice: as a project label (for stories) and as an
   issue label of the workspace or of the `tracker.project` team (for tasks). Keep it a plain
   label, not inside a label group: an item takes only one label of a group.
+- **With `tracker=files`**, the board is a directory on this machine, `<product-dir>-factory/board/`,
+  and the two points above don't apply: the factory creates the status folders, and the board holds
+  only this product. How to use it is in `docs/factory/operating-the-factory.md`, section 7.
 - **Code remarks go in the forge's review**, never in tracker comments. Tracker comments answer
   the planner's questions, or say what to change in a story or a blocked task.
 - the host signs in to the tracker, and a timer runs the factory's `bin/sync` for the
   product (factory contract, Steps 9 and 10).
 
-Only these keys. The file is read from `main` and parsed, never run, and never holds credentials
-or machine paths: it's shared by everyone who works on the product.
+Only these keys. The file is parsed, never run, and never holds credentials or machine paths: on
+`main`, it's shared by everyone who works on the product.
 
 **Why:** the factory has to know where a finished task goes for your review, and where your
 stories are. The forge's and the tracker's code live in the factory (`forges/<name>/`,
@@ -241,7 +277,8 @@ stories are. The forge's and the tracker's code live in the factory (`forges/<na
 
 ## Step 7. Commit on `main` and check
 
-**What:** commit everything above on `main`, then run from the factory:
+**What:** commit everything above on `main` (or put it in `<product-dir>-factory/`), then run from
+the factory:
 
 ```bash
 ~/factory-model/bin/check-product ~/projects/<product>          # the contract, as committed on main

@@ -15,7 +15,7 @@ The big picture in diagrams: which directories exist, where things run, and what
 ├── sandbox/Containerfile        factory base layer of the worker image
 ├── adapters/<harness>/          everything harness-specific, incl. that harness's image layer
 ├── forges/<forge>/              everything specific to a git host (local, github)
-├── trackers/<tracker>/          everything specific to an issue tracker (linear)
+├── trackers/<tracker>/          everything specific to an issue tracker (files, linear)
 └── runs/<run>/<task>/           logs of each run: briefs, calls.log, verify.log, status, review
 
 ~/projects/<product>/            THE PRODUCT: what is being built (its own repo)
@@ -25,6 +25,10 @@ The big picture in diagrams: which directories exist, where things run, and what
 ├── factory.properties           optional: its forge and its issue tracker
 ├── docs/specs/                  specs and task files (without a tracker)
 └── .git/                        the product's history, shared by all of its worktrees
+
+~/projects/<product>-factory/    OPTIONAL: the product's factory files, when its repo can't hold them
+├── AGENTS.md, scripts/verify, toolchain.Containerfile, factory.properties
+└── board/                       stories and tasks, with tracker=files
 
 ~/projects/<product>-wt/         THE WORKTREES: one checkout per task in progress
 ├── 004-02-csv-export/           branch factory/004-02-csv-export
@@ -47,7 +51,9 @@ product repo so they never appear inside it. Each one is deleted after you merge
 
 **The contract between factory and product** is the only thing the factory knows about a product:
 `AGENTS.md`, `scripts/verify`, `docs/specs/` (or a tracker), `toolchain.Containerfile` (holding
-every dependency `main` declares), and `factory.properties` naming its forge and tracker.
+every dependency `main` declares), and `factory.properties` naming its forge and tracker. A file
+that isn't on `main` is read from `<product>-factory/` beside the repo, so the factory also works on
+a product you don't own (product contract, "Where the files live").
 
 ---
 

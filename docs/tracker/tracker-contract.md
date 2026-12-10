@@ -29,15 +29,15 @@ works unchanged with every tracker.
 
 ## Step 1. How a tracker is chosen and called
 
-A product names its tracker in `factory.properties` at its root, committed on `main` (product
-contract, Step 6), next to its forge:
+A product names its tracker in `factory.properties` (product contract, Step 6), next to its forge:
 
 ```properties
-tracker=linear              # none | <name of a trackers/ directory>
+tracker=linear              # none | files | <name of a trackers/ directory>
 tracker.project=ENG         # where new items go: the team, project, board or repository
 ```
 
-`bin/tracker` reads the file from `main` with the same parser as `bin/forge`
+`bin/tracker` reads the file from `main`, or from `<product-dir>-factory/` when `main` has none
+(product contract, "Where the files live"), with the same parser as `bin/forge`
 (`bin/lib/properties.sh`): it never sources it, reads only the `tracker` keys, and checks each
 against its own pattern: `tracker` is lowercase letters, digits and `-`, and `tracker.project`
 letters, digits, `.`, `_`, `-` and `/` (`owner/repo`). Keys only one tracker uses, such as
@@ -70,7 +70,8 @@ Deeper hierarchies are not part of the contract.
 product repo's directory name, lowercased, as `bin/sandbox` names it (`factory:shovel`):
 `TRACKER_LABEL`. Everything else on the board, other labels included, doesn't exist for it. You
 put the label on a story to hand it to the factory; the factory puts it on every item it creates.
-The label scopes a product, not a team or a board: several products can share one, a story can
+A tracker whose board holds one product only (`files`) needs no label: every item on it is the
+product's. The label scopes a product, not a team or a board: several products can share one, a story can
 carry several products' labels, and each product sees only its own tasks under it. You create the
 label once in the tracker; the factory never creates labels.
 
@@ -175,7 +176,8 @@ key, id, and `created`, `updated` or `canceled`. Running it twice changes nothin
   `factory: <id> (<key>)`; `bin/status` shows it too.
 - **Bodies are Markdown for people and models.** A story's body is the spec; a task's body is
   the task, written like `templates/task.md` (a reference, not a format). The tracker may
-  reformat a body (escape characters, change list markers, add blank lines), as long as each line
+  reformat a body (escape characters, change list markers, add blank lines, put the title above it
+  as a heading), as long as each line
   stays a line: `read.sh` never joins lines.
 - **A task's fields** are lines of their own, each starting with its key, in any order:
 
@@ -239,7 +241,7 @@ the backstop, not a way to share a board.
 With a throwaway product and project, and the tracker's CLI or API replaced by a stub that keeps
 items in files and logs its calls:
 
-1. `bin/tracker name` reads `factory.properties` from `main`, ignores keys it doesn't use, and
+1. `bin/tracker name` reads `factory.properties` from `main`, else from `<product-dir>-factory/`, ignores keys it doesn't use, and
    stops on an unknown tracker.
 2. `write.sh -` creates an item and prints its key; `write.sh <key>` updates it without changing
    its status; `read.sh` returns the body with every line kept as a line, and a task's field
