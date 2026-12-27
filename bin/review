@@ -43,16 +43,28 @@ lock() {
 }
 unlock() { exec 6>&-; }
 
-# verify_main: scripts/verify on main, in a fresh offline sandbox (each branch was verified alone)
-verify_main() {
-  local wt="$P-wt/main-check" rd; rd="$FACTORY_HOME/runs/main-check-$(date +%Y%m%d-%H%M%S)"
+# verify_base <branch>: scripts/verify on a base tasks were merged into (main, or another base), in
+# a fresh offline sandbox (each branch was verified alone)
+verify_base() {
+  local b=$1 n; n=${1//[^A-Za-z0-9._-]/-}
+  local wt="$P-wt/$n-check" rd; rd="$FACTORY_HOME/runs/$n-check-$(date +%Y%m%d-%H%M%S)"
   mkdir -p "$rd"; git -C "$P" worktree remove --force "$wt" 2>/dev/null || true
-  git -C "$P" worktree add -q --detach "$wt" main
+  git -C "$P" worktree add -q --detach "$wt" "$b"
   local r=0
   { product_place "$wt" scripts/verify && "$FACTORY_HOME/bin/sandbox" --net none "$wt" "$rd" -- scripts/verify; } > "$rd/verify.log" 2>&1 || r=1
   git -C "$P" worktree remove --force "$wt"
-  if [ $r = 0 ]; then echo "review: main verified"; else echo "review: main is RED after the merge, don't start a batch: $rd/verify.log" >&2; fi
+  if [ $r = 0 ]; then echo "review: $b verified"; else echo "review: $b is RED after the merge, don't start a batch: $rd/verify.log" >&2; fi
   return $r
+}
+update_base() {
+  local b=$1 remote; remote=$("$FACTORY_HOME/bin/forge" remote "$P")
+  if [ "$b" = main ]; then
+    if [ "$(git -C "$P" symbolic-ref -q --short HEAD)" = main ] && [ -z "$(git -C "$P" status --porcelain)" ]; then
+      git -C "$P" pull -q --ff-only "$remote" main
+    else
+      echo "review: $P is not a clean checkout of main; pull $remote main yourself, then verify it" >&2; return 1
+    fi
+  else git -C "$P" fetch -q "$remote" "$b:$b" || { echo "review: fetching $b from $remote failed" >&2; return 1; }; fi
 }
 # cleanup <id>: remove a merged task's worktree (if it holds nothing but REPORT.md, whose copy is
 # in the run dir) and its branch, which isn't an ancestor of main: every forge squashes it
@@ -85,7 +97,7 @@ status)
 
 sync)
   lock || exit 1
-  merged=(); rework=(); resume=(); red=0
+  merged=(); rework=(); resume=(); red=0; declare -A bases=()
   while IFS=$'\t' read -r id rd; do
     [ -n "$rd" ] || { echo "review: $id: no run dir on this machine, not touched"; continue; }
     running "$rd" && { echo "review: $id: running"; continue; }
@@ -93,7 +105,7 @@ sync)
     st=$(fstatus "$rd")
     case "$st" in
       changes-requested) rework+=("$rd") ;;
-      merged)            merged+=("$id") ;;
+      merged)            merged+=("$id"); bases[$(task_base "$rd")]=1 ;;
       error)             echo "review: $id: asking the forge failed; see why with: bin/forge status $P $rd" >&2; red=1 ;;
       closed)            "$FACTORY_HOME/bin/forge" discard "$P" "$rd" || red=1
                          echo "review: $id: closed without a merge; its worktree and branch are kept until it runs again" ;;
@@ -101,15 +113,11 @@ sync)
     esac
   done < <(tasks)
   if [ ${#merged[@]} -gt 0 ]; then
-    if [ "$forge" != local ]; then                       # merged on the forge: bring main up to date
-      remote=$("$FACTORY_HOME/bin/forge" remote "$P")
-      if [ "$(git -C "$P" symbolic-ref -q --short HEAD)" = main ] && [ -z "$(git -C "$P" status --porcelain)" ]; then
-        git -C "$P" pull -q --ff-only "$remote" main
-      else
-        echo "review: $P is not a clean checkout of main; pull $remote main yourself, then verify it" >&2; red=1
-      fi
-    fi
-    [ $red = 1 ] || verify_main || red=1
+    for b in "${!bases[@]}"; do                          # each base merged into: up to date, then verified
+      ok=1
+      [ "$forge" = local ] || update_base "$b" || { ok=0; red=1; }
+      [ $ok = 0 ] || [ $red = 1 ] || verify_base "$b" || red=1
+    done
     for id in "${merged[@]}"; do cleanup "$id"; done
   fi
   # reworks: new remarks, and rounds a reboot interrupted (--resume: the same remarks again)
@@ -146,13 +154,13 @@ pick)
     last=$(ls "$rd"/review-[0-9]*.md 2>/dev/null | sort -V | tail -1 || true)
     [ -n "$last" ] && { echo; echo "--- AI review ($(basename "$last")):"; cat "$last"; }
     echo; read -rp "Enter shows the diff (q leaves the pager) " _
-    git -C "$P" diff "main...$prefix$id"
+    git -C "$P" diff "$(task_base "$rd")...$prefix$id"
     echo; PS3="Decision for $id: "; d=""
     select d in approve remarks re-queue skip; do [ -n "$d" ] && break; done
     case "$d" in
       approve)
         lock || continue
-        if "$FACTORY_HOME/bin/forge" merge "$P" "$rd"; then verify_main || true; cleanup "$id"; fi
+        if "$FACTORY_HOME/bin/forge" merge "$P" "$rd"; then verify_base "$(task_base "$rd")" || true; cleanup "$id"; fi
         unlock ;;
       remarks)
         "$FACTORY_HOME/bin/rework" --check || continue

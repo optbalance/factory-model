@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: fan-out <product-dir> <task-file>...
+# usage: fan-out [--base <branch>] <product-dir> <task-file>...
 # A task file is a path relative to the product root, committed on main, or an absolute path to a
 # file outside the product (a task exported from a tracker); its id is the file's name without .md.
 # Runs the tasks in parallel, each in its own worktree <product-dir>-wt/<id> on the branch
@@ -9,8 +9,10 @@
 # approved is submitted to the product's forge (bin/forge submit): ready for your review.
 set -euo pipefail
 FACTORY_HOME="$(cd "$(dirname "$0")/.." && pwd)"
-[ $# -ge 2 ] || { echo "usage: fan-out <product-dir> <task-file>..." >&2; exit 2; }
+base=main; [ "${1:-}" = --base ] && { base=${2:-}; shift 2 || true; }
+[ $# -ge 2 ] || { echo "usage: fan-out [--base <branch>] <product-dir> <task-file>..." >&2; exit 2; }
 PRODUCT="$(cd "$1" && pwd)"; shift
+git -C "$PRODUCT" show-ref --verify -q "refs/heads/$base" || { echo "fan-out: no branch $base to base the tasks on" >&2; exit 2; }
 export FACTORY_HOME; . "$FACTORY_HOME/bin/lib/branch.sh"
 prefix=$(branch_prefix "$PRODUCT") || exit 2
 
@@ -41,9 +43,10 @@ for task in "$@"; do
   id=$(basename "$task" .md); wt="${PRODUCT}-wt/$id"; mkdir "$RUN/$id"
   if [[ $task = /* ]]; then cp "$task" "$RUN/$id.md"; else git -C "$PRODUCT" show "main:$task" > "$RUN/$id.md"; fi \
     || { echo "fan-out: $task: copying it failed, skipped" >&2; continue; }
-  git -C "$PRODUCT" worktree add -q -b "$prefix$id" "$wt" main \
+  git -C "$PRODUCT" worktree add -q -b "$prefix$id" "$wt" "$base" \
     || { echo "fan-out: $task: creating the worktree failed, skipped" >&2; continue; }
   echo "$wt" > "$RUN/$id/worktree"               # for bin/collect
+  echo "$base" > "$RUN/$id/base"
   rd="$RUN/$id"
   exec 8> "$rd/running.lock"; flock 8              # held by the task while it runs (bin/lib/lock.sh)
   ( "$FACTORY_HOME/bin/run-task" "$wt" "$RUN/$id.md" "$rd" || exit 0

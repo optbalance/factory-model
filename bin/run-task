@@ -14,7 +14,8 @@ case $task in /*) [ -f "$task" ] ;; *) [ -f "$wt/$task" ] ;; esac \
 src=$task; [[ $src = /* ]] || src=$wt/$task
 [ "$src" -ef "$rundir/task.md" ] || cp "$src" "$rundir/task.md"
 run() { "$FACTORY_HOME/bin/agent-run" "$@"; }
-. "$FACTORY_HOME/bin/lib/product.sh"
+. "$FACTORY_HOME/bin/lib/product.sh"; . "$FACTORY_HOME/bin/lib/branch.sh"
+base=$(task_base "$rundir")
 # scripts/verify from beside the repo, when main has none: here for the agents, and again before each
 # verify, so what judges the work is never the agent's version of it
 place_verify() { product_place "$wt" scripts/verify; }
@@ -60,7 +61,7 @@ user_reviews() { ls "$rundir"/user-review-*.md 2>/dev/null | paste -sd, - | sed 
 review() {
   git -C "$wt" add -A -- . ':(top,exclude)REPORT.md' || return 1
   git -C "$wt" diff --cached --quiet || git -C "$wt" commit -qm "factory: $(basename "$rundir")" || return 1
-  git -C "$wt" diff main...HEAD > "$rundir/diff.patch" || return 1
+  git -C "$wt" diff "$base...HEAD" > "$rundir/diff.patch" || return 1
   { printf 'Task: %s\nDiff: %s\nReport: REPORT.md\n' "$task" "$rundir/diff.patch"
     [ "$1" = 1 ] || printf 'This is review round %s: the change was revised since your last review, and the diff file holds the whole change again. Review all of it.\n' "$1"
     [ -z "$(user_reviews)" ] || printf 'User review: %s\n' "$(user_reviews)"

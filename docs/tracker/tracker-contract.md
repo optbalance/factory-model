@@ -103,7 +103,7 @@ name the board's columns this way when you set it up.
 | `in-progress` | tasks approved: the factory runs them | running, or being reworked |
 | `blocked` | the planner has a question | the factory needs a decision (comment says what) |
 | `in-review` | n/a | its review (pull request) waits for you |
-| `done` | every task is done or canceled | merged into `main` |
+| `done` | every task is done or canceled | merged into its base (`main`) |
 | `canceled` | abandoned | removed by a re-plan, or abandoned by you |
 
 `canceled` is usually not a column: it is the tracker's closed or canceled state.
@@ -112,9 +112,10 @@ name the board's columns this way when you set it up.
 ## Step 3. Who moves what
 
 The factory acts when an item enters a status, and moves items only along the transitions below.
-It never moves an item back after you moved it. Whether a task is merged is decided by git (`main`
-has a commit whose subject starts with `factory: <name>`, the task's name of Step 5), not by its status, so a card dragged to
-`done` by hand starts nothing.
+It never moves an item back after you moved it. Whether a task is merged is decided by git (its
+base, the branch it was created from, `main` today, has a commit whose subject starts with
+`factory: <name>`, the task's name of Step 5), not by its status, so a card dragged to `done` by
+hand starts nothing. A `depends_on` task is met when it is merged into the depending task's base.
 
 ```
 Story:  open ─you─▶ todo ─factory: plan─▶ refined ─you─▶ in-progress ─factory─▶ done
@@ -146,7 +147,7 @@ Task (only while its story is `in-progress`):
 | `todo` → `in-progress` | the factory | when every `depends_on` is merged, no running task's `touches` overlap, and fewer than 3 tasks of the product run |
 | `in-progress` → `in-review` | the factory | green, approved by the AI reviewer, submitted to the forge; the comment links the review |
 | `in-progress` → `blocked` | the factory | red, changes-needed after the last round, a failed review, or open questions; the comment has the summary |
-| `blocked` → `todo` | you, after editing the task or answering in comments | it runs again from `main`, with your comments since the block; the earlier attempt is kept as `abandoned.patch` |
+| `blocked` → `todo` | you, after editing the task or answering in comments | it runs again from its base, with your comments since the block; the earlier attempt is kept as `abandoned.patch` |
 | `in-review` → `in-progress` | the factory | you requested changes in the review: rework |
 | `in-review` → `done` | the factory | you merged the review |
 | `in-review` → `blocked` | the factory | you closed the review without merging |
@@ -189,7 +190,7 @@ key, id, and `created`, `updated` or `canceled`. Running it twice changes nothin
   the task is created in the tracker. When the board starts a task, the factory names it
   `<key, lowercased>-<id>` (`ta-13-csv-export`), unique across stories because the key is. The
   name is the task's id everywhere outside the tracker: its branch (`<task.branch.prefix><name>`,
-  `factory/ta-13-csv-export`), run dir, worktree and the subject of its commit on `main`. The
+  `factory/ta-13-csv-export`), run dir, worktree and the subject of its commit on its base. The
   branch carries the task's own key, so a tracker that links pull requests by the keys in branch
   names links the task, not its story. The copy a task runs from also gets a line `ticket: <key>`,
   and the GitHub forge titles the pull request `factory: <name> (<key>)`; `bin/status` shows it

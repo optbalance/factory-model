@@ -3,7 +3,7 @@
 # Removes a task's worktree <product-dir>-wt/<id> and branch <prefix><id> (bin/lib/branch.sh), so the
 # id is free again. <id> may be given as the branch.
 # Nothing is lost: when the branch or worktree holds any work (besides REPORT.md, whose copy is in
-# the run dir), its diff from where it branched off main is saved first as abandoned.patch in the
+# the run dir), its diff from where it branched off its base is saved first as abandoned.patch in the
 # task's newest run dir; without a run dir to save it in, it refuses. Idempotent.
 set -euo pipefail
 FACTORY_HOME="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,7 +19,7 @@ while read -r f; do [ "$(cat "$f")" = "$wt" ] && rd=$(dirname "$f"); done \
 
 if [ -d "$wt" ]; then
   git -C "$wt" add -A -- . ':(top,exclude)REPORT.md'
-  base=$(git -C "$wt" merge-base main HEAD)
+  base=$(git -C "$wt" merge-base "$([ -n "$rd" ] && task_base "$rd" || echo main)" HEAD)
   if ! git -C "$wt" diff --cached --quiet "$base"; then
     [ -n "$rd" ] || die "$wt holds work and has no run dir to save it in; left in place"
     git -C "$wt" diff --cached "$base" > "$rd/abandoned.patch"

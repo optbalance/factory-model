@@ -13,3 +13,5 @@ branch_prefix() {
   [[ $v != *..* && $v != *//* ]] || { echo "factory.properties: task.branch.prefix has .. or //: '$v'" >&2; return 1; }
   printf '%s\n' "$v"
 }
+
+task_base() { cat "$1/base" 2>/dev/null || echo main; }

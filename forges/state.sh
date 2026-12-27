@@ -3,4 +3,4 @@
 state_get() { kv_get "$RUNDIR/forge-state" "$1"; }
 state_set() { kv_set "$RUNDIR/forge-state" "$1" "$2"; }
 die() { echo "forge $(basename "$(dirname "$0")"): $*" >&2; exit 1; }
-id=$(basename "$RUNDIR"); branch=$FORGE_BRANCH; wt=$(cat "$RUNDIR/worktree")
+id=$(basename "$RUNDIR"); branch=$FORGE_BRANCH; base=$FORGE_BASE; wt=$(cat "$RUNDIR/worktree")

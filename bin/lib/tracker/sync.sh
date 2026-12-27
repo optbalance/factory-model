@@ -29,9 +29,10 @@ detach() {
 }
 move() { t move "$1" "$2" && say "$1 → $2"; }       # move <key> <status>
 note() { t comment "$1"; }                         # note <key> < markdown
-# merged <id>: main has the task's commit (decided by git, not by the task's status). No grep -q:
+# merged <id> <base>: the base has the task's commit (decided by git, not by the task's status). No grep -q:
 # it would stop reading early, and git's failed write would count under pipefail.
-merged() { git -C "$PRODUCT" log --format=%s main | grep -E "^factory: ${1//./\\.}( |$)" > /dev/null; }
+merged() { git -C "$PRODUCT" log --format=%s "$2" | grep -E "^factory: ${1//./\\.}( |$)" > /dev/null; }
+base_of() { echo main; }
 list() { local x; IFS=, read -ra L <<<"$1"; for x in "${L[@]}"; do x=${x//[[:space:]]/}; x=${x#./}; x=${x%/}; [ -z "$x" ] || echo "$x"; done; }
 # overlaps <touches> <touches>: a path in one is a path in the other, or a directory holding it.
 # A task without touches overlaps everything.
@@ -52,7 +53,7 @@ done 3<<<"$stories"
 # 1. Each started task: where its run stands, and the status that goes with it.
 phase() {  # phase <task-run-dir>
   local rd=$1
-  if merged "$(basename "$rd")"; then echo done
+  if merged "$(basename "$rd")" "$(task_base "$rd")"; then echo done
   elif run_alive "$rd"; then echo in-progress
   elif [ ! -f "$rd/status" ]; then
     if rework_interrupted "$rd"; then echo wait            # bin/review sync runs it again
@@ -143,7 +144,7 @@ deps_ok() {
     met=0
     for k in "${!tstory[@]}"; do
       [ "${tstory[$k]}" = "$1" ] && [ "$(basename "${trun[$k]:-/}")" = "$(name "$k" "$d")" ] || continue
-      merged "$(name "$k" "$d")" && met=1; break
+      merged "$(name "$k" "$d")" "$(base_of "$1")" && met=1; break
     done
     [ $met = 1 ] || return 1
   done < <(list "$2")
@@ -152,13 +153,14 @@ prefix=$(branch_prefix "$PRODUCT") || exit 2
 if [ "$flag" = --no-new ]; then
   say "no new tasks started: bin/review sync failed, or main is red (see above)"
 elif [ "$flag" != --no-forge ]; then
-  RUN="$FACTORY_HOME/runs/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$TRACKER_STATE/tasks"; started=()
+  RUN="$FACTORY_HOME/runs/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$TRACKER_STATE/tasks"; started=(); declare -A base_files=()
+  run_for() { if [ "$1" = main ]; then echo "$RUN"; else echo "$RUN-${1//[^A-Za-z0-9._-]/-}"; fi; }
   for key in $(for k in "${!tstatus[@]}"; do case "${tstatus[$k]}" in todo|restart) echo "$k" ;; esac; done | sort -V); do
     [ $running -lt $MAX_RUNNING ] || { say "$MAX_RUNNING tasks running; the rest wait"; break; }
     body=$(t read "$key"); id=$(task_field id <<<"$body")
     [[ $id =~ ^[a-z0-9][a-z0-9._-]*$ ]] || { say "$key: no valid id: line, not run"; continue; }
     id=$(name "$key" "$id")
-    if merged "$id"; then say "$key: $id is merged already, but the task is in todo; left alone"; continue; fi
+    if merged "$id" "$(base_of "${tstory[$key]}")"; then say "$key: $id is merged already, but the task is in todo; left alone"; continue; fi
     deps_ok "${tstory[$key]}" "$(task_field depends_on <<<"$body")" || continue
     touches=$(task_field touches <<<"$body"); clash=0
     for b in "${busy[@]}"; do overlaps "$touches" "$b" && { clash=1; break; }; done
@@ -169,17 +171,19 @@ elif [ "$flag" != --no-forge ]; then
     f="$TRACKER_STATE/tasks/$id.md"
     # ticket: the task's key, for people (the pull request's title, bin/status); never its id
     { printf '%s\n\nticket: %s\n' "$body" "$key"; c=$(t comments "$key"); [ -z "$c" ] || printf '\n## Comments from the user\n\n%s\n' "$c"; } > "$f"
-    dir_set "$key" run "$RUN/$id"
+    dir_set "$key" run "$(run_for "$(base_of "${tstory[$key]}")")/$id"
     if [ "${tstatus[$key]}" = restart ]; then
       printf 'The run stopped without finishing (the factory machine restarted?); it runs again from main.\n' | note "$key"
     else move "$key" in-progress || { say "$key: moving it failed, not run"; continue; }; fi
-    started+=("$f"); busy+=("$touches"); running=$((running + 1)); tstatus[$key]=in-progress
+    started+=("$f"); base_files[$(base_of "${tstory[$key]}")]+="$f"$'\n'; busy+=("$touches"); running=$((running + 1)); tstatus[$key]=in-progress
   done
-  if [ ${#started[@]} -gt 0 ]; then
-    FANOUT_RUN=$RUN detach "$RUN.lock" "$RUN.log" bash -c '"$@"; echo $? > "$FANOUT_RUN.exit"' fan-out \
-      "$FACTORY_HOME/bin/fan-out" "$PRODUCT" "${started[@]}"
-    say "started ${#started[@]} task(s), $RUN"
-  fi
+  for b in "${!base_files[@]}"; do
+    r=$(run_for "$b")
+    mapfile -t files < <(printf '%s' "${base_files[$b]}")
+    FANOUT_RUN=$r detach "$r.lock" "$r.log" bash -c '"$@"; echo $? > "$FANOUT_RUN.exit"' fan-out \
+      "$FACTORY_HOME/bin/fan-out" --base "$b" "$PRODUCT" "${files[@]}"
+    say "started ${#files[@]} task(s) on $b, $r"
+  done
 fi
 
 # 5. Each story in in-progress whose tasks are all done or canceled: done.

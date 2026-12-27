@@ -3,12 +3,12 @@
 set -euo pipefail
 . "$FACTORY_HOME/forges/state.sh"
 [ -f "$RUNDIR/status" ] || { echo unsubmitted; exit 0; }          # still running
-# merged: main contains the squash commit merge.sh made, or you merged the branch by hand and it
+# merged: the base contains the squash commit merge.sh made, or you merged the branch by hand and it
 # holds the task's commit (a branch with no commits of its own, such as a red task's, is also
-# contained in main)
+# contained in the base)
 c=$(state_get merged)
-if { [ -n "$c" ] && git -C "$PRODUCT" merge-base --is-ancestor "$c" main 2>/dev/null; } \
-   || { git -C "$PRODUCT" merge-base --is-ancestor "$branch" main 2>/dev/null \
+if { [ -n "$c" ] && git -C "$PRODUCT" merge-base --is-ancestor "$c" "$base" 2>/dev/null; } \
+   || { git -C "$PRODUCT" merge-base --is-ancestor "$branch" "$base" 2>/dev/null \
         && git -C "$PRODUCT" log -1 --format=%s "$branch" | grep -q "^factory: $id\b"; }; then echo merged
 elif [ "$(state_get decision)" = closed ]; then echo closed
 elif [ -s "$RUNDIR/remarks.pending.md" ]; then echo changes-requested
