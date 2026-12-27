@@ -32,13 +32,27 @@ tracker=$(props_get tracker none '^[a-z0-9-]+$') || exit 2
 [ -n "${PROPS[tracker.project]:-}" ] || die "factory.properties: tracker=$tracker needs tracker.project"
 project=$(props_get tracker.project '' '^[A-Za-z0-9._/-]+$') || exit 2
 
-# the product, named as bin/sandbox names it: its state is runs/tracker/<product>/, and the factory
-# sees only the tracker's items labeled factory:<product>
+# Which stories the factory takes (tracker contract, Step 2): every label of tracker.labels.all,
+# at least one of tracker.labels.any, and tracker.assignee. Each list is comma-separated, exported
+# without spaces around the commas. Whether the tracker supports them, and what an assignee looks
+# like, is the tracker's to check.
+LABEL='[A-Za-z0-9:._/-]([A-Za-z0-9:._/ -]*[A-Za-z0-9:._/-])?'
+labels() {  # labels <key>: the key's list, normalized
+  local v x out=(); v=$(props_get "$1" '' "^ *(${LABEL} *(, *${LABEL} *)*)?$") || exit 2
+  IFS=, read -ra L <<<"$v"
+  for x in "${L[@]}"; do x="${x#"${x%%[! ]*}"}"; x="${x%"${x##*[! ]}"}"; [ -z "$x" ] || out+=("$x"); done
+  (IFS=,; echo "${out[*]}")
+}
+labels_all=$(labels tracker.labels.all); labels_any=$(labels tracker.labels.any)
+assignee=$(props_get tracker.assignee '' '^[A-Za-z0-9@._+-]*$') || exit 2
+
+# the product, named as bin/sandbox names it: its state is runs/tracker/<product>/
 common=$(git -C "$PRODUCT" rev-parse --path-format=absolute --git-common-dir)
 product=$(basename "$(dirname "$common")"); product=${product,,}; product=${product//[^a-z0-9._-]/-}
 TRACKER_STATE="$FACTORY_HOME/runs/tracker/$product"; mkdir -p "$TRACKER_STATE"
 
-export PRODUCT TRACKER_PROJECT=$project TRACKER_LABEL=factory:$product TRACKER_STATE
+export PRODUCT TRACKER_PROJECT=$project TRACKER_STATE \
+  TRACKER_LABELS_ALL=$labels_all TRACKER_LABELS_ANY=$labels_any TRACKER_ASSIGNEE=$assignee
 case "$op" in publish|plan|sync) ;; *) exec "$FACTORY_HOME/trackers/$tracker/$op.sh" "$@" ;; esac
 
 # publish, plan and sync are the factory's own, built on the six scripts: bin/lib/tracker/<op>.sh

@@ -34,13 +34,18 @@ A product names its tracker in `factory.properties` (product contract, Step 6), 
 ```properties
 tracker=linear              # none | files | <name of a trackers/ directory>
 tracker.project=ENG         # where new items go: the team, project, board or repository
+tracker.labels.all=factory:shop   # the stories the factory takes carry every one (Step 2)
+tracker.labels.any=backend,api    # ... and at least one of these; empty: any story
+tracker.assignee=me               # ... and are assigned to this person; empty: anyone
 ```
 
 `bin/tracker` reads the file from `main`, or from `<product-dir>-factory/` when `main` has none
 (product contract, "Where the files live"), with the same parser as `bin/forge`
 (`bin/lib/properties.sh`): it never sources it, reads only the `tracker` keys, and checks each
 against its own pattern: `tracker` is lowercase letters, digits and `-`, and `tracker.project`
-letters, digits, `.`, `_`, `-` and `/` (`owner/repo`). Keys only one tracker uses, such as
+letters, digits, `.`, `_`, `-` and `/` (`owner/repo`); `tracker.labels.all` and
+`tracker.labels.any` comma-separated labels of letters, digits, `:`, `.`, `_`, `/`, `-` and inner
+spaces; `tracker.assignee` letters, digits, `@`, `.`, `_`, `+` and `-`. Keys only one tracker uses, such as
 `tracker.parent-type`, are checked by that tracker. Any other value, or an unknown tracker, stops
 it. The
 file never holds credentials; how this machine signs in to the tracker belongs to the machine
@@ -53,8 +58,8 @@ bin/tracker publish <product-dir> <story> <dir>       factory side: writes a pla
 bin/tracker sync    <product-dir>                     factory side: one pass over the board (Module 11; `bin/sync` runs it)
 ```
 
-For a tracker operation it exports `FACTORY_HOME`, `PRODUCT`, `TRACKER_PROJECT`, `TRACKER_LABEL`
-(Step 2) and `TRACKER_STATE` (the product's state directory, Step 6), and runs the script with the operation's
+For a tracker operation it exports `FACTORY_HOME`, `PRODUCT`, `TRACKER_PROJECT`,
+`TRACKER_LABELS_ALL`, `TRACKER_LABELS_ANY`, `TRACKER_ASSIGNEE` (Step 2) and `TRACKER_STATE` (the product's state directory, Step 6), and runs the script with the operation's
 arguments. `publish` and `sync` are the factory's own code, written once on top of the six
 scripts; no tracker implements them.
 
@@ -66,14 +71,25 @@ story under an epic, an issue in a project). Where the tracker has issue types, 
 `tracker.child-type` in `factory.properties` name them; each tracker documents its defaults.
 Deeper hierarchies are not part of the contract.
 
-**One label.** The factory sees only items labeled `factory:<product>`, where `<product>` is the
-product repo's directory name, lowercased, as `bin/sandbox` names it (`factory:shovel`):
-`TRACKER_LABEL`. Everything else on the board, other labels included, doesn't exist for it. You
-put the label on a story to hand it to the factory; the factory puts it on every item it creates.
-A tracker whose board holds one product only (`files`) needs no label: every item on it is the
-product's. The label scopes a product, not a team or a board: several products can share one, a story can
-carry several products' labels, and each product sees only its own tasks under it. You create the
-label once in the tracker; the factory never creates labels.
+**Which items are the product's.** Three keys of `factory.properties`, each product's own, choose
+them; everything else on the board doesn't exist for the factory:
+
+| Key | Exported as | A story the factory takes | A task |
+|---|---|---|---|
+| `tracker.labels.all` | `TRACKER_LABELS_ALL` | carries every one of these labels | carries every one of them too; the factory puts them on every item it creates |
+| `tracker.labels.any` | `TRACKER_LABELS_ANY` | carries at least one of these (empty: no condition) | not checked |
+| `tracker.assignee` | `TRACKER_ASSIGNEE` | is assigned to this person (empty: no condition) | not checked |
+
+The lists are comma-separated, exported without spaces around the commas; labels compare
+case-insensitively. A tracker with labels requires `tracker.labels.all`: it is what scopes the
+product, so give every product a label of its own (`factory:shop`). Several products can then
+share a team or board, a story can carry several products' labels, and each product sees only its
+own tasks under it. What an assignee looks like (a login, an email, `me`) is the tracker's to
+define and check. A tracker that has no labels or assignees (`files`: its board holds one
+product, so every item on it is the product's) ignores the keys. You hand a story to the
+factory by making it match; it then stays the factory's only while it matches: one you unlabel or
+reassign is no longer seen, its running tasks are no longer moved on the board, and it never
+reaches `done`. You create the labels once in the tracker; the factory never creates labels.
 
 **Eight statuses.** The board's statuses carry these names, compared case-insensitively with a
 space and a `-` counted as equal (`In progress` is `in-progress`). There is no mapping config: you
@@ -142,9 +158,9 @@ the implementer (forge contract), and two channels would need rules about which 
 
 | Script | Does | Prints | Exit |
 |---|---|---|---|
-| `items.sh [<story>]` | Lists the stories labeled `TRACKER_LABEL`, or one story's tasks labeled so | one line per item, tab-separated: `key`, `status` (Step 2), `title` | 0, or 1 with the reason on stderr |
+| `items.sh [<story>]` | Lists the stories that match Step 2's keys, or one story's tasks that carry `TRACKER_LABELS_ALL` | one line per item, tab-separated: `key`, `status` (Step 2), `title` | 0, or 1 with the reason on stderr |
 | `read.sh <key>` | Gets an item's body | the body as Markdown, each line as `write.sh` or you wrote it (Step 5) | 0, or 1 |
-| `write.sh <key>\|- <story>\|- <title>` | Creates the item (key `-`) or replaces its title and body; the body comes on stdin. A new item gets `TRACKER_LABEL` and goes to `tracker.project`; a new story starts in `open`, a new task in `todo`; `<story>` makes it that story's child. Updating doesn't change the status or the labels | the item's key | 0, or 1 |
+| `write.sh <key>\|- <story>\|- <title>` | Creates the item (key `-`) or replaces its title and body; the body comes on stdin. A new item gets the labels of `TRACKER_LABELS_ALL` and goes to `tracker.project`; a new story starts in `open`, a new task in `todo`; `<story>` makes it that story's child. Updating doesn't change the status or the labels | the item's key | 0, or 1 |
 | `move.sh <key> <status>` | Sets the status, `canceled` included | nothing | 0, or 1 |
 | `comment.sh <key>` | Posts the Markdown on stdin as a comment, with the line `🏭 factory` before it | nothing | 0, or 1 |
 | `comments.sh <key>` | Takes the comments not taken yet, except the factory's own, oldest first, and records them as taken | each as `**<author>**, <time>:` then its body, or nothing | 0, or 1 |
@@ -247,7 +263,10 @@ items in files and logs its calls:
    its status; `read.sh` returns the body with every line kept as a line, and a task's field
    lines read back to the same values.
 3. `items.sh` maps the board's statuses to Step 2's names, and gives `other` for any other one;
-   it lists only items labeled `TRACKER_LABEL`, and `write.sh -` labels what it creates.
+   it lists only the stories that carry every label of `tracker.labels.all`, one of
+   `tracker.labels.any` and the assignee `tracker.assignee`, and only the tasks that carry
+   `tracker.labels.all`; `write.sh -` puts `tracker.labels.all` on what it creates; a tracker
+   without labels ignores the keys.
 4. `comments.sh` gives a new comment once, never the factory's own; a second call prints nothing.
 5. `bin/tracker publish` twice: the second run changes nothing; with a task removed from the plan,
    that task is `canceled`.

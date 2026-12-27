@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# usage: items.sh [<story>]   the projects (stories), or one project's issues (tasks), that carry
-# TRACKER_LABEL: key, status, title, tab-separated. A status whose name isn't one of the contract's
+# usage: items.sh [<story>]   the projects (stories), or one project's issues (tasks), that the
+# factory sees (filter, lib.sh): key, status, title, tab-separated. A status whose name isn't one of the contract's
 # is `other`.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 [ $# -le 1 ] || die "usage: items.sh [<story>]"
 if [ $# = 1 ]; then
   item "$1"; [ "$KIND" = project ] || die "not a story (project) key: $1"
-  vars=$(jq -n --arg id "$ID" --arg l "$TRACKER_LABEL" '{id: $id, l: $l}'); at=.project.issues
-  q='query($id: String!, $l: String!, $after: String) { project(id: $id) {
-       issues(first: 100, after: $after, filter: {labels: {some: {name: {eqIgnoreCase: $l}}}}) {
+  vars=$(jq -n --arg id "$ID" --argjson f "$(filter issue)" '{id: $id, f: $f}'); at=.project.issues
+  q='query($id: String!, $f: IssueFilter, $after: String) { project(id: $id) {
+       issues(first: 100, after: $after, filter: $f) {
        pageInfo { hasNextPage endCursor } nodes { key: identifier title status: state { name } } } } }'
 else
-  vars=$(jq -n --arg l "$TRACKER_LABEL" '{l: $l}'); at=.projects
-  q='query($l: String!, $after: String) {
-       projects(first: 100, after: $after, filter: {labels: {some: {name: {eqIgnoreCase: $l}}}}) {
+  vars=$(jq -n --argjson f "$(filter project)" '{f: $f}'); at=.projects
+  q='query($f: ProjectFilter, $after: String) {
+       projects(first: 100, after: $after, filter: $f) {
        pageInfo { hasNextPage endCursor } nodes { key: slugId title: name status { name } } } }'
 fi
 after=null

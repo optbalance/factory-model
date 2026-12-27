@@ -10,9 +10,9 @@ when it's fixed.
   basename (`~/projects/shop`, `~/work/shop`) both use the image `factory-worker-shop`, so
   building one overwrites the other's, and tasks of one product run in the other's toolchain;
   they also share the tracker state `runs/tracker/shop/`, so one product's `comments.sh` takes
-  the other's comments, and the label `factory:shop`, so each sees the other's stories. Possible fix: derive the name in one helper used by all three scripts,
-  from the basename plus a short hash of the absolute repo path; the tracker label needs a name
-  people can type, so for it an explicit `product.name` in `factory.properties` fits better.
+  the other's comments. (The tracker label is no longer derived: each product sets its own in
+  `tracker.labels.all`.) Possible fix: derive the name in one helper used by all three scripts,
+  from the basename plus a short hash of the absolute repo path.
 - **`bin/build-worker` never reuses its cache above the toolchain layer.** Each layer is a separate
   `docker build` whose `FROM` is the previous layer's tag. A fully cached build still produces a
   new image ID (two consecutive cached builds of `sandbox/Containerfile` on the same base gave
@@ -250,7 +250,7 @@ when it's fixed.
   client/server feature needs tasks in several repos, while each task stays in one product (the
   smallest change). What goes wrong: the user splits such stories by hand and repeats the
   interface in each, and nothing checks the pieces fit. Already there: a story can carry several
-  products' `factory:<product>` labels, and each product's tasks carry its own label and go to
+  products' labels (`tracker.labels.all`), and each product's tasks carry its own label and go to
   its `tracker.project` team. But the story's one status is shared: today each labeled product's
   sync plans the story on `todo`, the first to finish moves it to `refined` (the others then never
   plan it), and the first whose tasks are all done moves it to `done`. So sync must run per board

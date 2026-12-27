@@ -213,6 +213,10 @@ forge.remote=origin  # the remote the factory pushes task branches to (not used 
 tracker=none         # none | files | linear
 tracker.project=     # with a tracker: the team, project or board new tasks go to (Linear: the team's key, ENG;
                      # files: the prefix of its keys, SHOP)
+tracker.labels.all=  # the labels every story the factory takes carries; it puts them on what it creates
+                     # (required with Linear: factory:shop)
+tracker.labels.any=  # the factory takes a story only if it carries at least one of these
+tracker.assignee=    # ... and only if it is assigned to this person (Linear: the project's lead, me or an email)
 ```
 
 ### The forge
@@ -252,10 +256,12 @@ Also:
   Statuses) and the team's workflow states this way: rename or add (Linear's defaults have no
   `Blocked`, and no `Open`, `Todo` or `Refined` project status). Extra ones such as `Backlog`
   may stay; the factory ignores items in them.
-- **Label what the factory should take: `factory:<product>`**, `<product>` being the repo's
-  directory name, lowercased (`factory:shovel`). The factory sees only items with that label and
-  puts it on the tasks it creates; create the label once in the tracker. Several products can
-  share a team or board. With Linear, create it twice: as a project label (for stories) and as an
+- **Choose what the factory takes: `tracker.labels.all`**, a label of this product's own
+  (`factory:shop`), plus any others every story must carry; optionally `tracker.labels.any` (at
+  least one of them) and `tracker.assignee`. The factory sees only the stories that match, and
+  puts the `all` labels on the tasks it creates (tracker contract, Step 2); create each label
+  once in the tracker. Several products can share a team or board. With Linear, create each
+  `all` label twice (an `any` label only as a project label): as a project label (for stories) and as an
   issue label of the workspace or of the `tracker.project` team (for tasks). Keep it a plain
   label, not inside a label group: an item takes only one label of a group.
 - **With `tracker=files`**, the board is a directory on this machine, `<product-dir>-factory/board/`,

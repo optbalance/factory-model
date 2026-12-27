@@ -4,7 +4,8 @@
 #   stories/<status>/SHOP-3/description.md      the body; its title is its first "# " heading
 #   tasks/<status>/SHOP-3-1/description.md      task 1 of story SHOP-3: the key holds the link
 #   .../comments/*.md                           one file per comment, any name
-# TRACKER_PROJECT is the keys' prefix (SHOP). The board holds one product, so TRACKER_LABEL isn't used.
+# TRACKER_PROJECT is the keys' prefix (SHOP). The board holds one product and has no labels or
+# assignees, so TRACKER_LABELS_ALL, TRACKER_LABELS_ANY and TRACKER_ASSIGNEE aren't used.
 die() { echo "tracker files: $*" >&2; exit 1; }
 . "$FACTORY_HOME/bin/lib/product.sh"
 PREFIX=${TRACKER_PROJECT^^}
