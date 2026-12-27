@@ -79,8 +79,10 @@ branches, so the spec's number keeps them unique across specs.
 `spec` is the spec's path.
 
 *With a tracker:* write the files to `$FACTORY_HOME/runs/plan-<story key, lowercased>-session/`,
-not the product repo; empty it first, since every file in it is published. The id is `<story key, lowercased>-TT-short-name`, and `story: <key>`
-replaces `spec:`. On a re-plan, a task that stays keeps its id: the tracker's task is updated in
+not the product repo; empty it first, since every file in it is published. The id is a short kebab-case name, unique among the story's tasks
+(`csv-export`, no story key or number: the factory adds the task's key to name the branch), and
+`story: <key>` replaces `spec:`. `depends_on` lists ids of this story's tasks, or another story's
+key, never another story's task. On a re-plan, a task that stays keeps its id: the tracker's task is updated in
 place.
 
 - **Goal:** the outcome in one or two sentences.

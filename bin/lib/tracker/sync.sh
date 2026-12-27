@@ -123,7 +123,9 @@ while IFS=$'\t' read -r -u 3 key status _; do
 done 3<<<"$stories"
 
 # 3 and 4. Each story in in-progress: start the tasks that can run, up to MAX_RUNNING for the
-# product. A task can run when its depends_on are merged (or are stories that are done), and its
+# product. A task runs under its name, <key, lowercased>-<id> (tracker contract, Step 5): its task
+# file, run dir, worktree and branch. It can run when its depends_on are met (the story's tasks
+# with those ids are merged; a story key: that story is done), and its
 # touches overlap no running task's, nor one started now. A task in todo with a branch or worktree
 # was blocked and moved back by you: bin/cleanup first (its work goes to abandoned.patch).
 running=0; busy=()                                 # touches of tasks not merged yet
@@ -132,12 +134,21 @@ for key in "${!tstatus[@]}"; do
   [ "${tstatus[$key]}" = in-progress ] && running=$((running + 1))
   rd=${trun[$key]}; [ -n "$rd" ] && [ -f "$rd.md" ] && busy+=("$(task_field touches < "$rd.md")") || busy+=("")
 done
+name() { echo "${1,,}-$2"; }                      # name <key> <id>
+# deps_ok <story> <depends_on>: an id is a task of the same story, found by the name of its latest
+# run: a task that never ran isn't merged
 deps_ok() {
-  local d; while read -r d; do
-    if [ -n "${skey[${d,,}]:-}" ]; then [ "${sstatus[${skey[${d,,}]}]}" = done ] || return 1
-    else merged "$d" || return 1; fi
-  done < <(list "$1")
+  local d k met; while read -r d; do
+    if [ -n "${skey[${d,,}]:-}" ]; then [ "${sstatus[${skey[${d,,}]}]}" = done ] || return 1; continue; fi
+    met=0
+    for k in "${!tstory[@]}"; do
+      [ "${tstory[$k]}" = "$1" ] && [ "$(basename "${trun[$k]:-/}")" = "$(name "$k" "$d")" ] || continue
+      merged "$(name "$k" "$d")" && met=1; break
+    done
+    [ $met = 1 ] || return 1
+  done < <(list "$2")
 }
+prefix=$(branch_prefix "$PRODUCT") || exit 2
 if [ "$flag" = --no-new ]; then
   say "no new tasks started: bin/review sync failed, or main is red (see above)"
 elif [ "$flag" != --no-forge ]; then
@@ -146,12 +157,13 @@ elif [ "$flag" != --no-forge ]; then
     [ $running -lt $MAX_RUNNING ] || { say "$MAX_RUNNING tasks running; the rest wait"; break; }
     body=$(t read "$key"); id=$(task_field id <<<"$body")
     [[ $id =~ ^[a-z0-9][a-z0-9._-]*$ ]] || { say "$key: no valid id: line, not run"; continue; }
+    id=$(name "$key" "$id")
     if merged "$id"; then say "$key: $id is merged already, but the task is in todo; left alone"; continue; fi
-    deps_ok "$(task_field depends_on <<<"$body")" || continue
+    deps_ok "${tstory[$key]}" "$(task_field depends_on <<<"$body")" || continue
     touches=$(task_field touches <<<"$body"); clash=0
     for b in "${busy[@]}"; do overlaps "$touches" "$b" && { clash=1; break; }; done
     [ $clash = 0 ] || continue
-    if git -C "$PRODUCT" show-ref -q --verify "refs/heads/factory/$id" || [ -e "$PRODUCT-wt/$id" ]; then
+    if git -C "$PRODUCT" show-ref -q --verify "refs/heads/$prefix$id" || [ -e "$PRODUCT-wt/$id" ]; then
       "$FACTORY_HOME/bin/cleanup" "$PRODUCT" "$id" || { say "$key: cleaning up the earlier attempt failed, not run"; continue; }
     fi
     f="$TRACKER_STATE/tasks/$id.md"

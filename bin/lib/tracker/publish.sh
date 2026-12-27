@@ -3,6 +3,8 @@
 # updated, other files become new tasks, and the story's tasks whose id isn't in <dir> are
 # canceled. Canceled tasks are never matched, and tasks without an id: line (made by hand) are left
 # alone. A task's title is its first "# " heading, else its id. Prints key, id and what was done.
+# Every depends_on names a task of this plan (its id) or a story on the board (its key): a task of
+# another story is depended on through its story (tracker contract, Step 5).
 story=$1; dir=$2
 files=("$dir"/*.md); [ -f "${files[0]}" ] || die "no task files (*.md) in $dir"
 
@@ -15,6 +17,15 @@ for f in "${files[@]}"; do                       # check every file before writi
   [ -z "$s" ] || [ "${s,,}" = "${story,,}" ] || die "$f: story: $s, but publishing to $story"
   file_of[$id]=$f
   title_of[$id]=$(sed -n '/^# /{s/^# *//;p;q;}' "$f"); title_of[$id]=${title_of[$id]:-$id}
+done
+stories=$(t items | cut -f1 | tr '[:upper:]' '[:lower:]')   # an assignment, so a failed call stops here
+for f in "${files[@]}"; do
+  IFS=, read -ra deps <<<"$(task_field depends_on < "$f")"
+  for d in "${deps[@]}"; do
+    d=${d//[[:space:]]/}; [ -n "$d" ] || continue
+    [ -n "${file_of[$d]:-}" ] || grep -qxF "${d,,}" <<<"$stories" \
+      || die "$f: depends_on $d is neither a task of this plan nor a story: depend on another story's task through its story"
+  done
 done
 
 declare -A key_of

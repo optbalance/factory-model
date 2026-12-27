@@ -59,7 +59,7 @@ Write every task for this:
      when their `touches` don't overlap. Prefer independent tasks where the story allows it.
    - **On a re-plan, keep ids.** A task that stays the same task keeps its id, even if you change
      its body; the factory updates it in place. A task you leave out is canceled. A new task gets
-     a new number.
+     a new id.
 5. **Write**, as below, then stop. Don't commit anything.
 
 ## Task files
@@ -71,16 +71,18 @@ each starting with its key:
 ```
 # CSV export endpoint
 
-id: defa851e4597-02-csv-export
-story: defa851e4597
-depends_on: defa851e4597-01-report-query
+id: csv-export
+story: TA-12
+depends_on: report-query
 touches: src/reports/, src/api/export.ts
 ```
 
-- `id` is `<story key, lowercased>-TT-short-name`: `TT` numbers the story's tasks from `01`,
-  `short-name` is kebab-case. Ids name git branches: lowercase letters, digits and `-` only.
+- `id` is a short kebab-case name, unique among the story's tasks: lowercase letters, digits and
+  `-` only. The factory adds the task's key to it to name the branch, so don't put the story's
+  key or a number in it.
 - `story` is the story's key, as in your prompt.
-- `depends_on` lists task ids, comma-separated, empty for none.
+- `depends_on` lists the ids of this story's tasks, comma-separated, empty for none. Work from
+  another story is depended on through that story's key (`TA-4`), never one of its tasks.
 - `touches` lists every file or directory the task creates or changes, tests included. Keep it
   narrow; it decides what may run in parallel.
 

@@ -2,7 +2,8 @@
 # usage: forge name <product-dir>          the forge's name
 #        forge remote <product-dir>        the remote it pushes to
 #        forge <submit|status|remarks|merge|discard> <product-dir> <task-run-dir>
-# Runs one operation of the product's forge (docs/forge/forge-contract.md). The forge is named in
+# Runs one operation of the product's forge (docs/forge/forge-contract.md), with the task's branch
+# as FORGE_BRANCH (bin/lib/branch.sh). The forge is named in
 # the product's factory.properties (bin/lib/product.sh finds it); without the file it is `local`.
 set -euo pipefail
 FACTORY_HOME="$(cd "$(dirname "$0")/.." && pwd)"; export FACTORY_HOME
@@ -15,8 +16,9 @@ case "$op" in
 esac
 PRODUCT="$(cd "$2" && pwd)"
 
-. "$FACTORY_HOME/bin/lib/properties.sh"
+. "$FACTORY_HOME/bin/lib/branch.sh"
 props_load "$PRODUCT" || exit 2
+prefix=$(branch_prefix "$PRODUCT") || exit 2
 forge=$(props_get forge local '^[a-z0-9-]+$') || exit 2
 remote=$(props_get forge.remote origin '^[A-Za-z0-9._-]+$') || exit 2
 [ -d "$FACTORY_HOME/forges/$forge" ] || die "factory.properties: unknown forge '$forge' (no forges/$forge/)"
@@ -24,5 +26,5 @@ case "$op" in name) echo "$forge"; exit 0 ;; remote) echo "$remote"; exit 0 ;; e
 
 RUNDIR="$(cd "$3" && pwd)"
 [ -f "$RUNDIR/worktree" ] || die "$RUNDIR is not a task run dir (no worktree file)"
-export PRODUCT RUNDIR FORGE_REMOTE=$remote
+export PRODUCT RUNDIR FORGE_REMOTE=$remote FORGE_BRANCH=$prefix$(basename "$RUNDIR")
 exec "$FACTORY_HOME/forges/$forge/$op.sh" "$PRODUCT" "$RUNDIR"

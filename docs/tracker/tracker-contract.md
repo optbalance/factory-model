@@ -113,7 +113,7 @@ name the board's columns this way when you set it up.
 
 The factory acts when an item enters a status, and moves items only along the transitions below.
 It never moves an item back after you moved it. Whether a task is merged is decided by git (`main`
-has a commit whose subject starts with `factory: <id>`), not by its status, so a card dragged to
+has a commit whose subject starts with `factory: <name>`, the task's name of Step 5), not by its status, so a card dragged to
 `done` by hand starts nothing.
 
 ```
@@ -184,12 +184,16 @@ key, id, and `created`, `updated` or `canceled`. Running it twice changes nothin
 - **Keys.** `items.sh` and `write.sh` print a key that is safe in a git branch name after
   lowercasing: letters, digits and `-` only. A tracker converts its own (GitHub's `#42` → `42`) and
   accepts the converted form back in every script.
-- **Task ids** are `<story key, lowercased>-TT-short-name` (`eng-12-02-csv-export`): unique across
-  stories, so they name branches (`factory/<id>`) and run dirs as before. The planner chooses them;
-  the tracker's key for a task is never used as its id.
-  For people, the factory shows the key beside the id: the copy a task runs from gets a line
-  `ticket: <key>` when the board starts it, and the GitHub forge titles the pull request
-  `factory: <id> (<key>)`; `bin/status` shows it too.
+- **Task ids and names.** A task's `id:` is a short name the planner chooses, unique among its
+  story's tasks (`csv-export`): `depends_on` and a re-plan's matching use it, so it exists before
+  the task is created in the tracker. When the board starts a task, the factory names it
+  `<key, lowercased>-<id>` (`ta-13-csv-export`), unique across stories because the key is. The
+  name is the task's id everywhere outside the tracker: its branch (`<task.branch.prefix><name>`,
+  `factory/ta-13-csv-export`), run dir, worktree and the subject of its commit on `main`. The
+  branch carries the task's own key, so a tracker that links pull requests by the keys in branch
+  names links the task, not its story. The copy a task runs from also gets a line `ticket: <key>`,
+  and the GitHub forge titles the pull request `factory: <name> (<key>)`; `bin/status` shows it
+  too.
 - **Bodies are Markdown for people and models.** A story's body is the spec; a task's body is
   the task, written like `templates/task.md` (a reference, not a format). The tracker may
   reformat a body (escape characters, change list markers, add blank lines, put the title above it
@@ -198,16 +202,17 @@ key, id, and `created`, `updated` or `canceled`. Running it twice changes nothin
 - **A task's fields** are lines of their own, each starting with its key, in any order:
 
   ```
-  id: ntg-5-01-csv-export
+  id: csv-export
   story: NTG-5
-  depends_on: ntg-5-00-deps, NTG-4
+  depends_on: deps, NTG-4
   touches: src/reports/, src/api/export.ts
   ```
 
   The factory takes the first line starting with each key. A list is comma-separated, `[ ]`
   around it optional, and empty for none. A backslash before punctuation is dropped (`\[`, `\*`:
-  Markdown escapes a tracker's editor adds). `depends_on` lists task ids, or story keys (the
-  story is `done`). Everything else in the body is free text. The tracker never parses fields; it
+  Markdown escapes a tracker's editor adds). `depends_on` lists ids of the same story's tasks (met when that
+  task is merged), or story keys (met when the story is `done`); a task of another story is
+  depended on through its story, and `bin/tracker publish` refuses a plan that names one. Everything else in the body is free text. The tracker never parses fields; it
   may mirror `depends_on` as its own "blocked by" links for display, and the field line wins.
 - **Editing.** You may edit a task's body in the tracker while its story is `refined`, or while
   the task is `todo` or `blocked`. A running task works from the copy the factory took when it

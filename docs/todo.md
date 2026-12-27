@@ -107,19 +107,6 @@ when it's fixed.
   `GH_REPO` and `bin/review sync`'s pull of `main` stay on the original. `gh pr create` then needs
   `--head <fork owner>:factory/<id>`. Document the key in the product contract (Step 6) and the
   forge contract (Step 1).
-- **Task ids carry the story's key, not the task's.** The tracker contract
-  (`docs/tracker/tracker-contract.md`, Step 5) has the planner build a task id as
-  `<story key, lowercased>-TT-short-name` (`ta-12-01-csv-export`), and the id names the branch
-  (`factory/<id>`), the run dir and the worktree; `merged()` in `bin/lib/tracker/sync.sh` finds
-  `factory: <id>` in `main`. What goes wrong: a branch names the story, never the task's own key,
-  so a tracker that links pull requests by the keys in their branch name (Linear's GitHub
-  integration) may link a task's pull request to the story (`TA-12`) instead of the task
-  (`TA-13`), and its automations may then move the story. Not confirmed how Linear treats a
-  branch and a title with different keys. Agreed fix (with the branch-name helper, plan step 3):
-  the planner's id is a name unique only within its story (`csv-export`), used by `depends_on`
-  and by a re-plan's matching as now; the branch, run dir and worktree are built from the task's
-  tracker key and that name (`factory/ta-13-csv-export`), and without a tracker from the name
-  alone. Change `roles/planner.md`, the `plan` skill and `bin/tracker publish`'s id check with it.
 - **The factory uses the tracker as you, not as its own user.** The tracker contract
   (`docs/tracker/tracker-contract.md`, Steps 5 and 7) has the factory sign in with your API key
   or CLI login, so its comments and status moves carry your name. What goes wrong: on the board

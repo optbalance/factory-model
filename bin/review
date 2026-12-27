@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # usage: review [product-dir]                                   pick a task, read it, decide (local forge)
-#        review status [product-dir] [all | <id> | factory/<id>]  where each task's review stands
+#        review status [product-dir] [all | <id> | <branch>]  where each task's review stands
 #        review sync [product-dir]                              act on the forge's decisions (any forge)
-# Works only on this machine's tasks: a factory/<id> branch in the product repo with a run dir in
-# runs/ whose worktree file points to <product-dir>-wt/<id>. Other people's factory/* branches and
+# Works only on this machine's tasks: a <prefix><id> branch (task.branch.prefix, bin/lib/branch.sh) in the product repo with a run dir in
+# runs/ whose worktree file points to <product-dir>-wt/<id>. Other people's <prefix>* branches and
 # pull requests on the same remote are never touched. product-dir defaults to the current repo.
 # Run it through bin/start when it may start a rework (remarks, sync): the agents need the secrets.
 # REWORK_DETACH=1: sync starts the reworks in the background and returns (bin/sync).
@@ -19,12 +19,13 @@ common=$(git -C "$P" rev-parse --path-format=absolute --git-common-dir 2>/dev/nu
 P=$(dirname "$common")                                  # the main checkout, also from inside a worktree
 [ "$P" != "$FACTORY_HOME" ] || die "this is the factory; give the product dir"
 forge=$("$FACTORY_HOME/bin/forge" name "$P")
+. "$FACTORY_HOME/bin/lib/branch.sh"; prefix=$(branch_prefix "$P") || exit 2
 
-# tasks: "<id> TAB <run-dir>" for each factory/<id> branch; the run dir is empty when this machine
+# tasks: "<id> TAB <run-dir>" for each <prefix><id> branch; the run dir is empty when this machine
 # has none for it (the newest run wins when a task was re-queued)
 tasks() {
-  git -C "$P" for-each-ref --format='%(refname:strip=2)' 'refs/heads/factory/*' | while read -r b; do
-    id=${b#factory/}; rd=""
+  git -C "$P" for-each-ref --format='%(refname:strip=2)' "refs/heads/$prefix*" | while read -r b; do
+    id=${b#"$prefix"}; rd=""
     while read -r f; do
       [ "$(cat "$f")" = "$P-wt/$id" ] && rd=$(dirname "$f")
     done < <(ls -d "$FACTORY_HOME"/runs/*/"$id"/worktree 2>/dev/null | sort)
@@ -63,12 +64,12 @@ cleanup() {
     fi
     git -C "$P" worktree remove --force "$wt"
   fi
-  git -C "$P" branch -q -D "factory/$1" && echo "review: $1: merged, worktree and branch removed"
+  git -C "$P" branch -q -D "$prefix$1" && echo "review: $1: merged, worktree and branch removed"
 }
 
 case "$mode" in
 status)
-  want=${1:-all}; want=${want#factory/}
+  want=${1:-all}; want=${want#"$prefix"}
   printf '%-30s %-18s %-22s %7s  %s\n' TASK REVIEW RUN REMARKS LINK
   while IFS=$'\t' read -r id rd; do
     [ "$want" = all ] || [ "$want" = "$id" ] || continue
@@ -145,7 +146,7 @@ pick)
     last=$(ls "$rd"/review-[0-9]*.md 2>/dev/null | sort -V | tail -1 || true)
     [ -n "$last" ] && { echo; echo "--- AI review ($(basename "$last")):"; cat "$last"; }
     echo; read -rp "Enter shows the diff (q leaves the pager) " _
-    git -C "$P" diff "main...factory/$id"
+    git -C "$P" diff "main...$prefix$id"
     echo; PS3="Decision for $id: "; d=""
     select d in approve remarks re-queue skip; do [ -n "$d" ] && break; done
     case "$d" in

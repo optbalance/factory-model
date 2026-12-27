@@ -36,8 +36,9 @@ flock -n 8 || { echo "sync: another sync of $product is running"; exit 0; }
 
 # 1. The forge. A failure here, or a red main, means no new tasks this pass.
 board=()
+. "$FACTORY_HOME/bin/lib/branch.sh"; prefix=$(branch_prefix "$P") || exit 2
 if paused forge; then board=(--no-forge)
-elif [ -n "$(git -C "$P" for-each-ref 'refs/heads/factory/*')" ]; then
+elif [ -n "$(git -C "$P" for-each-ref "refs/heads/$prefix*")" ]; then
   REWORK_DETACH=1 "$FACTORY_HOME/bin/review" sync "$P" 8>&- || board=(--no-new)
 fi
 

@@ -43,10 +43,12 @@ bin/forge remote <product-dir>                    the remote it pushes to
 bin/forge <op>   <product-dir> <task-run-dir>     runs forges/<name>/<op>.sh
 ```
 
-For an operation it exports `FACTORY_HOME`, `PRODUCT`, `RUNDIR` (the task's run dir) and
-`FORGE_REMOTE`, and runs the script with `<product-dir> <task-run-dir>` as arguments. The task
-id is the run dir's basename, the branch is `factory/<id>`, and the worktree's path is in
-`$RUNDIR/worktree`. `forges/state.sh` sets `id`, `branch` and `wt`, and gives `state_get`,
+For an operation it exports `FACTORY_HOME`, `PRODUCT`, `RUNDIR` (the task's run dir),
+`FORGE_REMOTE` and `FORGE_BRANCH` (the task's branch), and runs the script with
+`<product-dir> <task-run-dir>` as arguments. The task id is the run dir's basename, the branch is
+`<prefix><id>`, the prefix being the product's `task.branch.prefix` (product contract, Step 6;
+`factory/` by default, so `factory/<id>`), and the worktree's path is in `$RUNDIR/worktree`. A
+forge never builds the branch's name itself. `forges/state.sh` sets `id`, `branch` and `wt`, and gives `state_get`,
 `state_set` and `die`.
 
 ## Step 2. The five scripts
@@ -100,10 +102,10 @@ remarks.
 
 ## Step 4. Rules
 
-- **Push only `factory/<id>`, and only with an explicit lease**
-  (`--force-with-lease=refs/heads/factory/<id>:<last pushed>`, empty the first time). Never
+- **Push only the task's branch, `FORGE_BRANCH`, and only with an explicit lease**
+  (`--force-with-lease=refs/heads/<branch>:<last pushed>`, empty the first time). Never
   touch `main`.
-- **Never push or delete another machine's branch.** If the remote already has `factory/<id>`
+- **Never push or delete another machine's branch.** If the remote already has the task's branch
   and `forge-state` has no `pushed`, someone else runs a task with this id: `submit.sh` refuses.
   `discard.sh` deletes with the same lease, so a branch someone else pushed to stays.
 - **Never include unpushed commits from `main`.** A review against the remote's `main` would

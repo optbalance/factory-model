@@ -56,7 +56,7 @@ export PRODUCT TRACKER_PROJECT=$project TRACKER_STATE \
 case "$op" in publish|plan|sync) ;; *) exec "$FACTORY_HOME/trackers/$tracker/$op.sh" "$@" ;; esac
 
 # publish, plan and sync are the factory's own, built on the six scripts: bin/lib/tracker/<op>.sh
-. "$FACTORY_HOME/bin/lib/task.sh"; . "$FACTORY_HOME/bin/lib/state.sh"
+. "$FACTORY_HOME/bin/lib/task.sh"; . "$FACTORY_HOME/bin/lib/state.sh"; . "$FACTORY_HOME/bin/lib/branch.sh"
 t() { "$FACTORY_HOME/trackers/$tracker/$1.sh" "${@:2}"; }
 . "$FACTORY_HOME/bin/lib/tracker/$op.sh"
 

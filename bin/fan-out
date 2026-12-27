@@ -2,7 +2,8 @@
 # usage: fan-out <product-dir> <task-file>...
 # A task file is a path relative to the product root, committed on main, or an absolute path to a
 # file outside the product (a task exported from a tracker); its id is the file's name without .md.
-# Runs the tasks in parallel, each in its own worktree <product-dir>-wt/<id> on branch factory/<id>.
+# Runs the tasks in parallel, each in its own worktree <product-dir>-wt/<id> on the branch
+# <prefix><id> (task.branch.prefix, bin/lib/branch.sh; factory/<id> by default).
 # Each task works from a copy taken now, runs/<timestamp>/<id>.md (read-only in the sandbox).
 # Results go to runs/<timestamp>/<id>; read them with bin/collect. Each task that ends green and
 # approved is submitted to the product's forge (bin/forge submit): ready for your review.
@@ -10,6 +11,8 @@ set -euo pipefail
 FACTORY_HOME="$(cd "$(dirname "$0")/.." && pwd)"
 [ $# -ge 2 ] || { echo "usage: fan-out <product-dir> <task-file>..." >&2; exit 2; }
 PRODUCT="$(cd "$1" && pwd)"; shift
+export FACTORY_HOME; . "$FACTORY_HOME/bin/lib/branch.sh"
+prefix=$(branch_prefix "$PRODUCT") || exit 2
 
 # Check every task before starting any, so a bad one doesn't leave half a batch running.
 declare -A seen; bad=0
@@ -19,7 +22,7 @@ for task in "$@"; do
   if [[ $task = /* ]] && [ ! -f "$task" ]; then err="no such file"
   elif [[ $task != /* ]] && ! git -C "$PRODUCT" cat-file -e "main:$task" 2>/dev/null; then err="not committed on main"
   elif [ -n "${seen[$id]:-}" ]; then err="id $id is used twice in this batch"
-  elif git -C "$PRODUCT" show-ref --verify -q "refs/heads/factory/$id"; then err="branch factory/$id exists (merge or delete it first)"
+  elif git -C "$PRODUCT" show-ref --verify -q "refs/heads/$prefix$id"; then err="branch $prefix$id exists (merge or delete it first)"
   elif [ -e "$wt" ]; then err="$wt exists (git worktree remove it first)"
   fi
   [ -z "$err" ] || { echo "fan-out: $task: $err" >&2; bad=1; }
@@ -38,7 +41,7 @@ for task in "$@"; do
   id=$(basename "$task" .md); wt="${PRODUCT}-wt/$id"; mkdir "$RUN/$id"
   if [[ $task = /* ]]; then cp "$task" "$RUN/$id.md"; else git -C "$PRODUCT" show "main:$task" > "$RUN/$id.md"; fi \
     || { echo "fan-out: $task: copying it failed, skipped" >&2; continue; }
-  git -C "$PRODUCT" worktree add -q -b "factory/$id" "$wt" main \
+  git -C "$PRODUCT" worktree add -q -b "$prefix$id" "$wt" main \
     || { echo "fan-out: $task: creating the worktree failed, skipped" >&2; continue; }
   echo "$wt" > "$RUN/$id/worktree"               # for bin/collect
   rd="$RUN/$id"

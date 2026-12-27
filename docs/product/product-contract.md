@@ -217,6 +217,7 @@ tracker.labels.all=  # the labels every story the factory takes carries; it puts
                      # (required with Linear: factory:shop)
 tracker.labels.any=  # the factory takes a story only if it carries at least one of these
 tracker.assignee=    # ... and only if it is assigned to this person (Linear: the story's assignee, me or an email)
+task.branch.prefix=factory/  # a task's branch is <prefix><id>; change it only while no task branch exists
 ```
 
 ### The forge

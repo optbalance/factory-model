@@ -111,7 +111,7 @@ bin/start bin/fan-out ~/projects/<product> docs/specs/NNN-name/tasks/<id>.md ...
 bin/collect                  # the newest run; or bin/collect runs/<timestamp>
 ```
 
-`fan-out` creates `~/projects/<product>-wt/<id>` on branch `factory/<id>` for each task, runs
+`fan-out` creates `~/projects/<product>-wt/<id>` on branch `factory/<id>` (the product's `task.branch.prefix`, `factory/` by default) for each task, runs
 them in parallel and writes to `runs/<timestamp>/<id>/`. A task that passes verify and the AI
 review is submitted to the product's forge (`factory.properties`, product contract Step 6): on
 GitHub it gets a pull request. `collect` shows per task what to do next: review a green,
