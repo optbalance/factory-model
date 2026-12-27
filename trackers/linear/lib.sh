@@ -1,13 +1,11 @@
 # Sourced by the Linear tracker scripts. Linear's GraphQL API through curl and jq, signed in with a
 # personal API key: LINEAR_API_KEY, from the environment or the factory's secrets file.
-# A story is a Linear project, its key the project's slugId (df9d7ddeed9a), its body the project's
-# content, its status one of the workspace's project statuses. A task is an issue in that project,
-# its key the issue's identifier (NTG-12), its body the description, its status one of the team's
-# workflow states. TRACKER_PROJECT is the key of the team new tasks go to (NTG).
+# Stories and tasks are both issues, keyed by their identifier (TA-12): a story is a top-level
+# issue, a task a sub-issue of it. A body is the issue's description, a status one of its team's
+# workflow states. TRACKER_PROJECT is the key of the team new items go to (TA).
 # Which stories are the product's (tracker contract, Step 2): TRACKER_LABELS_ALL, required here,
-# each a project label on the product's stories and an issue label on its tasks; TRACKER_LABELS_ANY,
-# project labels; TRACKER_ASSIGNEE, the project's lead: `me` (whoever LINEAR_API_KEY belongs to) or
-# an email.
+# issue labels on the product's stories and tasks; TRACKER_LABELS_ANY, issue labels;
+# TRACKER_ASSIGNEE, the story's assignee: `me` (whoever LINEAR_API_KEY belongs to) or an email.
 die() { echo "tracker linear: $*" >&2; exit 1; }
 command -v curl >/dev/null && command -v jq >/dev/null || die "curl and jq are needed on the host"
 . "$FACTORY_HOME/bin/lib/env.sh"
@@ -34,19 +32,18 @@ gql() {
   jq '.data' <<<"$resp"
 }
 
-# item <key>: sets KIND (project or issue) and ID (the slugId, or the identifier). Keys may come
-# back lowercased (ntg-12). Call it directly, not in $( ), so that die stops the script.
-item() {
-  if [[ $1 =~ ^[0-9a-fA-F]{12}$ ]]; then KIND=project ID=${1,,}
-  elif [[ $1 =~ ^[A-Za-z]+-[0-9]+$ ]]; then KIND=issue ID=${1^^}
-  else die "not a project or issue key: $1"; fi
-}
+# item <key>: sets ID, the issue's identifier. Keys may come back lowercased (ta-12). Call it
+# directly, not in $( ), so that die stops the script.
+item() { [[ $1 =~ ^[A-Za-z][A-Za-z0-9]*-[0-9]+$ ]] || die "not an issue key: $1"; ID=${1^^}; }
 
 # id_vars: {"id": ID}, the variables of a query by key
 id_vars() { jq -n --arg id "$ID" '{id: $id}'; }
 
-# uuid: the item's internal id, for inputs that take only that
-uuid() { gql "query(\$id: String!) { $KIND(id: \$id) { id } }" "$(id_vars)" | jq -er ".$KIND.id"; }
+# uuid: the issue's internal id, for inputs that take only that
+uuid() { gql 'query($id: String!) { issue(id: $id) { id } }' "$(id_vars)" | jq -er .issue.id; }
+
+# is_story: the issue is top-level (it has no parent)
+is_story() { gql 'query($id: String!) { issue(id: $id) { parent { id } } }' "$(id_vars)" | jq -e '.issue.parent == null' >/dev/null; }
 
 # team_id: the id of the team TRACKER_PROJECT names
 team_id() {
@@ -55,48 +52,50 @@ team_id() {
     | jq -er '.teams.nodes[0].id // empty' || die "no team with the key $TRACKER_PROJECT"
 }
 
-# label_ids <project|issue>: a JSON array of the ids of TRACKER_LABELS_ALL, each the project label,
-# or the issue label of the workspace or the team, of that name
+# label_ids: a JSON array of the ids of TRACKER_LABELS_ALL, each the issue label of the workspace
+# or of the team TRACKER_PROJECT names
 label_ids() {
-  local f=${1}Labels n ids=()
+  local n ids=()
   IFS=, read -ra L <<<"$TRACKER_LABELS_ALL"
   for n in "${L[@]}"; do
-    ids+=("$(gql "query(\$n: String!) { $f(filter: {name: {eqIgnoreCase: \$n}}) { nodes { id team { key } } } }" \
+    ids+=("$(gql 'query($n: String!) { issueLabels(filter: {name: {eqIgnoreCase: $n}}) { nodes { id team { key } } } }' \
         "$(jq -n --arg n "$n" '{n: $n}')" \
-      | jq -er --arg k "$TRACKER_PROJECT" "first(.$f.nodes[] | select(.team == null or .team.key == \$k) | .id) // empty")") \
-      || die "no $1 label named $n (create it in Linear's settings, Labels)"
+      | jq -er --arg k "$TRACKER_PROJECT" 'first(.issueLabels.nodes[] | select(.team == null or .team.key == $k) | .id) // empty')") \
+      || die "no issue label named $n (create it in Linear's settings, Labels)"
   done
   printf '%s\n' "${ids[@]}" | jq -R . | jq -sc .
 }
 
-# filter <project|issue>: the filter of the items the factory sees. Projects (stories): every label
-# of TRACKER_LABELS_ALL, one of TRACKER_LABELS_ANY, the lead TRACKER_ASSIGNEE. Issues (tasks): every
-# label of TRACKER_LABELS_ALL, which write.sh puts on what it creates.
+# filter <story|task>: the filter of the issues the factory sees. Stories: top-level, every label of
+# TRACKER_LABELS_ALL, one of TRACKER_LABELS_ANY, assigned to TRACKER_ASSIGNEE. Tasks (asked for as a
+# story's children): every label of TRACKER_LABELS_ALL, which write.sh puts on what it creates.
 filter() {
   jq -nc --arg kind "$1" --arg all "$TRACKER_LABELS_ALL" --arg any "${TRACKER_LABELS_ANY:-}" \
       --arg who "${TRACKER_ASSIGNEE:-}" '
     def has: {labels: {some: {name: {eqIgnoreCase: .}}}};
     def list: split(",") | map(select(. != ""));
     {and: (($all | list | map(has))
-      + (if $kind == "project" and ($any | list | length) > 0 then [{or: ($any | list | map(has))}] else [] end)
-      + (if $kind == "project" and $who != "" then
-           [{lead: (if $who == "me" then {isMe: {eq: true}} else {email: {eqIgnoreCase: $who}} end)}]
+      + (if $kind == "story" then [{parent: {null: true}}] else [] end)
+      + (if $kind == "story" and ($any | list | length) > 0 then [{or: ($any | list | map(has))}] else [] end)
+      + (if $kind == "story" and $who != "" then
+           [{assignee: (if $who == "me" then {isMe: {eq: true}} else {email: {eqIgnoreCase: $who}} end)}]
          else [] end))}'
 }
 
 # norm: a status name as the contract writes it (In Progress → in-progress), in jq
 NORM='ascii_downcase | gsub(" "; "-")'
 
-# status_id <project|issue> <status>: the id of the project status, or the team's workflow state,
-# with the contract's name
+# status_id <status> [<key>]: the id of the workflow state with the contract's name, in the team of
+# the issue <key>, else of the team TRACKER_PROJECT names
 status_id() {
-  local q at
-  if [ "$1" = project ]; then q='{ projectStatuses { nodes { id name } } }'; at=.projectStatuses
+  local q v at
+  if [ -n "${2:-}" ]; then
+    q='query($id: String!) { issue(id: $id) { team { states { nodes { id name } } } } }'
+    v=$(jq -n --arg id "${2^^}" '{id: $id}'); at=.issue.team.states
   else
     q='query($k: String!) { teams(filter: {key: {eq: $k}}) { nodes { states { nodes { id name } } } } }'
-    at='.teams.nodes[0].states'
+    v=$(jq -n --arg k "$TRACKER_PROJECT" '{k: $k}'); at='.teams.nodes[0].states'
   fi
-  gql "$q" "$(jq -n --arg k "$TRACKER_PROJECT" '{k: $k}')" \
-    | jq -er --arg s "$2" "first($at.nodes[] | select(.name | $NORM == \$s) | .id) // empty" \
-    || die "no $1 status named $2"
+  gql "$q" "$v" | jq -er --arg s "$1" "first($at.nodes[] | select(.name | $NORM == \$s) | .id) // empty" \
+    || die "no workflow state named $1 (name the team's states as the tracker contract, Step 2)"
 }

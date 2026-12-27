@@ -147,7 +147,7 @@ factory-model/
 │   ├── local/                 # submit.sh, status.sh, remarks.sh, merge.sh, discard.sh: review in bin/review
 │   └── github/                # the same four, through the gh CLI; lib.sh
 ├── trackers/                  # where stories and tasks live, optional (Module 11)
-│   └── linear/                # the six scripts through Linear's GraphQL API, stories as projects, tasks as issues; lib.sh
+│   └── linear/                # the six scripts through Linear's GraphQL API, stories as top-level issues, tasks as their sub-issues; lib.sh
 ├── templates/                 # task.md, product AGENTS.md, verify, toolchain.Containerfile (examples, copied by hand)
 ├── runs/                      # run logs (gitignored)
 └── docs/
@@ -2947,20 +2947,18 @@ and 3. Your approvals are column moves: `open` → `todo` approves the story, `r
      `blocked` task. It never calls the tracker. A planner failure goes to `roles/planner.md`, like
      a plan skill failure to the skill.
 
-8. **The first tracker: Linear** (built, `trackers/linear/`). A story is a Linear *project*, its
-   body the project's content, its status one of the workspace's project statuses; a task is an
-   issue in that project, its status one of the team's workflow states. So stories and tasks sit
-   on separate boards, each with only the statuses that apply to it, a project's page shows its
-   tasks and their progress, and stories don't count against the free plan's issue cap. Name both
-   sets of statuses as in the contract's Step 2: project statuses in Settings → Projects →
-   Statuses (workspace-wide, free plan), the team's workflow in its settings. Keys: a project's
-   `slugId` (12 hex digits) and an issue's identifier (`NTG-12`). Linear keeps project labels and
-   issue labels apart, so each label of `tracker.labels.all` exists as both; `items.sh` filters by
-   label name (stories also by `tracker.labels.any` and by the project's lead for
-   `tracker.assignee`), and `write.sh` looks the labels up by name and stops if one is missing. Linear reformats Markdown
-   (escapes, blank lines) but keeps lines, which is all the contract asks. Read a project's
-   comments through the top-level `comments` query: the project's own `comments` field comes back
-   empty. GitHub Issues with a Projects board reuses the
+8. **The first tracker: Linear** (built, `trackers/linear/`). A story is a top-level Linear
+   issue and a task a sub-issue of it (first built with stories as *projects*, whose keys were
+   12-hex `slugId`s that made task ids and branches unreadable; moved to issues on 2026-12-27).
+   Both are keyed by the issue's identifier (`TA-12`), their body is the description, their status
+   one of the team's workflow states, so the team's workflow holds the statuses of both levels
+   (contract, Step 2), and `move.sh` looks the state up in the issue's own team. Whether an issue
+   is a story is its `parent` being empty: `items.sh` lists stories with `parent: {null: true}`
+   and a story's tasks as its `children`, and refuses a key that isn't top-level. `items.sh`
+   filters by label name (stories also by `tracker.labels.any` and by the issue's assignee for
+   `tracker.assignee`), and `write.sh` looks the labels up by name and stops if one is missing.
+   Linear reformats Markdown (escapes, blank lines) but keeps lines, which is all the contract
+   asks. GitHub Issues with a Projects board reuses the
    forge's sign-in, but check first whether a board status change can trigger anything; if not,
    use labels as the statuses. Check every call against the tracker's official API docs when you
    build it, as for the forges.

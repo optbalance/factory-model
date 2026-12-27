@@ -107,19 +107,19 @@ when it's fixed.
   `GH_REPO` and `bin/review sync`'s pull of `main` stay on the original. `gh pr create` then needs
   `--head <fork owner>:factory/<id>`. Document the key in the product contract (Step 6) and the
   forge contract (Step 1).
-- **Task ids and branch names are unreadable when a tracker's story keys are opaque.** The tracker
-  contract (`docs/tracker/tracker-contract.md`, Step 5) builds a task id from its story's key:
-  `<story key, lowercased>-TT-short-name`, and the id names the branch (`factory/<id>`), the run
-  dir and the worktree. With Linear (`trackers/linear/`), a story is a project and its key is the
-  project's `slugId`, 12 hex digits, so ids read `defa851e4597-01-csv-export`: nothing in the
-  branch, the pull request or `bin/review` tells you which story it belongs to, and ids get long.
-  GitHub's numeric keys (`42-01-…`) have the same problem in a milder form. Possible fix, based on
-  what each tracker can give: let the tracker supply a short readable prefix per story, as a
-  capability in the contract (a fourth column of `items.sh`, say), from its own human key where
-  it has one (Jira's `ENG-12`, Linear's issue identifiers) or from a short slug of the story's
-  title plus enough of its key to stay unique (`csv-export-defa85`) where it hasn't; ids become
-  `<prefix>-TT-short-name`. Decide whether the prefix is fixed when the story is first planned (a
-  renamed story keeps its branches) and keep it in the tracker state.
+- **Task ids carry the story's key, not the task's.** The tracker contract
+  (`docs/tracker/tracker-contract.md`, Step 5) has the planner build a task id as
+  `<story key, lowercased>-TT-short-name` (`ta-12-01-csv-export`), and the id names the branch
+  (`factory/<id>`), the run dir and the worktree; `merged()` in `bin/lib/tracker/sync.sh` finds
+  `factory: <id>` in `main`. What goes wrong: a branch names the story, never the task's own key,
+  so a tracker that links pull requests by the keys in their branch name (Linear's GitHub
+  integration) may link a task's pull request to the story (`TA-12`) instead of the task
+  (`TA-13`), and its automations may then move the story. Not confirmed how Linear treats a
+  branch and a title with different keys. Agreed fix (with the branch-name helper, plan step 3):
+  the planner's id is a name unique only within its story (`csv-export`), used by `depends_on`
+  and by a re-plan's matching as now; the branch, run dir and worktree are built from the task's
+  tracker key and that name (`factory/ta-13-csv-export`), and without a tracker from the name
+  alone. Change `roles/planner.md`, the `plan` skill and `bin/tracker publish`'s id check with it.
 - **The factory uses the tracker as you, not as its own user.** The tracker contract
   (`docs/tracker/tracker-contract.md`, Steps 5 and 7) has the factory sign in with your API key
   or CLI login, so its comments and status moves carry your name. What goes wrong: on the board
