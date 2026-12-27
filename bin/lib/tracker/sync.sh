@@ -31,8 +31,8 @@ move() { t move "$1" "$2" && say "$1 → $2"; }       # move <key> <status>
 note() { t comment "$1"; }                         # note <key> < markdown
 # merged <id> <base>: the base has the task's commit (decided by git, not by the task's status). No grep -q:
 # it would stop reading early, and git's failed write would count under pipefail.
-merged() { git -C "$PRODUCT" log --format=%s "$2" | grep -E "^factory: ${1//./\\.}( |$)" > /dev/null; }
-base_of() { echo main; }
+merged() { git -C "$PRODUCT" log --format=%s "$2" 2>/dev/null | grep -E "^factory: ${1//./\\.}( |$)" > /dev/null; }
+base_of() { echo "${sbase[$1]:-main}"; }
 list() { local x; IFS=, read -ra L <<<"$1"; for x in "${L[@]}"; do x=${x//[[:space:]]/}; x=${x#./}; x=${x%/}; [ -z "$x" ] || echo "$x"; done; }
 # overlaps <touches> <touches>: a path in one is a path in the other, or a directory holding it.
 # A task without touches overlaps everything.
@@ -45,10 +45,16 @@ overlaps() {
 }
 
 stories=$(t items)                                 # an assignment, so a failed call stops here
-declare -A sstatus skey                           # skey: a story's key by its lowercased key (depends_on)
-while IFS=$'\t' read -r -u 3 key status _; do
-  [ -n "$key" ] || continue; sstatus[$key]=$status; skey[${key,,}]=$key
+declare -A sstatus skey stitle sbase                           # skey: a story's key by its lowercased key (depends_on)
+while IFS=$'\t' read -r -u 3 key status title; do
+  [ -n "$key" ] || continue; sstatus[$key]=$status; skey[${key,,}]=$key; stitle[$key]=$title
 done 3<<<"$stories"
+story_branches=$(story_branching "$PRODUCT") || exit 2
+for s in "${!sstatus[@]}"; do
+  [ "$story_branches" = true ] && [[ ${sstatus[$s]} = in-progress || ${sstatus[$s]} = in-review ]] || continue
+  sbase[$s]=$(story_branch "$PRODUCT" "$s") || exit 2
+done
+story_rd() { echo "$FACTORY_HOME/runs/story/$product/story-${1,,}"; }
 
 # 1. Each started task: where its run stands, and the status that goes with it.
 phase() {  # phase <task-run-dir>
@@ -71,13 +77,13 @@ phase() {  # phase <task-run-dir>
     esac
   fi
 }
-declare -A tstatus tstory trun
+declare -A tstatus tstory trun ttitle
 for s in "${!sstatus[@]}"; do
   [ "${sstatus[$s]}" = in-progress ] || continue
   tasks=$(t items "$s")
-  while IFS=$'\t' read -r -u 3 key status _; do
+  while IFS=$'\t' read -r -u 3 key status title; do
     [ -n "$key" ] || continue
-    tstatus[$key]=$status; tstory[$key]=$s; trun[$key]=$(dir_get "$key" run)
+    tstatus[$key]=$status; tstory[$key]=$s; trun[$key]=$(dir_get "$key" run); ttitle[$key]=$title
     rd=${trun[$key]}
     case "$status" in in-progress|in-review) [ -n "$rd" ] || continue ;; *) continue ;; esac
     want=$(phase "$rd")
@@ -91,11 +97,11 @@ for s in "${!sstatus[@]}"; do
       failed)      { echo 'The batch ended without running this task. The end of its log:'; echo; echo '```'
                      tail -20 "$(dirname "$rd").log"; echo '```'; } | note "$key"
                    move "$key" blocked; want=blocked ;;
-      closed)      printf 'The review was closed without a merge. Edit the task or comment, then move it to todo to run it again from main.\n' | note "$key"
+      closed)      printf 'The review was closed without a merge. Edit the task or comment, then move it to todo to run it again from its base branch.\n' | note "$key"
                    move "$key" blocked; want=blocked ;;
       died)        say "$key: its run stopped without finishing; it runs again"
                    want=restart ;;                  # step 4 starts it again; its status stays in-progress
-      red)         { echo 'Not ready for review. Edit the task or comment, then move it to todo to run it again from main.'; echo; echo '```'
+      red)         { echo 'Not ready for review. Edit the task or comment, then move it to todo to run it again from its base branch.'; echo; echo '```'
                      "$FACTORY_HOME/bin/collect" "$rd"; echo '```'; } | note "$key"
                    move "$key" blocked; want=blocked ;;
     esac
@@ -103,8 +109,8 @@ for s in "${!sstatus[@]}"; do
   done 3<<<"$tasks"
 done
 
-# 2. Each story in todo: plan it in the background, unless a plan runs already or its tasks have
-# started (a re-plan would cancel them). The plan moves the story itself (bin/lib/tracker/plan.sh).
+# 2. Each story in todo: plan it in the background, unless a plan runs already or one of its tasks
+# runs or waits for review (a re-plan would cancel it). The plan moves the story itself (bin/lib/tracker/plan.sh).
 while IFS=$'\t' read -r -u 3 key status _; do
   [ "$status" = todo ] || continue
   rd=$(dir_get "$key" plan)
@@ -113,8 +119,8 @@ while IFS=$'\t' read -r -u 3 key status _; do
     say "$key: its plan stopped without finishing; planning again"
   fi
   tasks=$(t items "$key")
-  if grep -qE $'\t(in-progress|in-review|done)\t' <<<"$tasks"; then
-    say "$key: in todo, but its tasks have started; not planned again (move it back to in-progress)"; continue
+  if grep -qE $'\t(in-progress|in-review)\t' <<<"$tasks"; then
+    say "$key: in todo, but its tasks run or wait for review; not planned again (move it back to in-progress)"; continue
   fi
   base="$FACTORY_HOME/runs/plan-${key,,}"; mkdir -p "$base"
   rd="$base/$(( $(find "$base" -mindepth 1 -maxdepth 1 -type d | wc -l) + 1 ))"; mkdir "$rd"
@@ -150,6 +156,18 @@ deps_ok() {
   done < <(list "$2")
 }
 prefix=$(branch_prefix "$PRODUCT") || exit 2
+declare -A ready=()
+base_ready() {
+  local b rd; b=$(base_of "$1")
+  [ "$b" != main ] && [ -z "${ready[$1]:-}" ] || return 0
+  rd=$(story_rd "$1"); mkdir -p "$rd"; echo "$b" > "$rd/branch"; echo main > "$rd/base"; echo "$1" > "$rd/story"
+  if ! git -C "$PRODUCT" show-ref -q --verify "refs/heads/$b"; then
+    git -C "$PRODUCT" branch "$b" main || { say "$1: creating its branch $b failed; its tasks wait"; return 1; }
+    say "$1: branch $b created from main"
+  fi
+  "$FACTORY_HOME/bin/forge" push "$PRODUCT" "$rd" || { say "$1: publishing its branch $b failed; its tasks wait"; return 1; }
+  ready[$1]=1
+}
 if [ "$flag" = --no-new ]; then
   say "no new tasks started: bin/review sync failed, or main is red (see above)"
 elif [ "$flag" != --no-forge ]; then
@@ -162,6 +180,7 @@ elif [ "$flag" != --no-forge ]; then
     id=$(name "$key" "$id")
     if merged "$id" "$(base_of "${tstory[$key]}")"; then say "$key: $id is merged already, but the task is in todo; left alone"; continue; fi
     deps_ok "${tstory[$key]}" "$(task_field depends_on <<<"$body")" || continue
+    base_ready "${tstory[$key]}" || continue
     touches=$(task_field touches <<<"$body"); clash=0
     for b in "${busy[@]}"; do overlaps "$touches" "$b" && { clash=1; break; }; done
     [ $clash = 0 ] || continue
@@ -173,7 +192,7 @@ elif [ "$flag" != --no-forge ]; then
     { printf '%s\n\nticket: %s\n' "$body" "$key"; c=$(t comments "$key"); [ -z "$c" ] || printf '\n## Comments from the user\n\n%s\n' "$c"; } > "$f"
     dir_set "$key" run "$(run_for "$(base_of "${tstory[$key]}")")/$id"
     if [ "${tstatus[$key]}" = restart ]; then
-      printf 'The run stopped without finishing (the factory machine restarted?); it runs again from main.\n' | note "$key"
+      printf 'The run stopped without finishing (the factory machine restarted?); it runs again from its base branch.\n' | note "$key"
     else move "$key" in-progress || { say "$key: moving it failed, not run"; continue; }; fi
     started+=("$f"); base_files[$(base_of "${tstory[$key]}")]+="$f"$'\n'; busy+=("$touches"); running=$((running + 1)); tstatus[$key]=in-progress
   done
@@ -186,7 +205,26 @@ elif [ "$flag" != --no-forge ]; then
   done
 fi
 
-# 5. Each story in in-progress whose tasks are all done or canceled: done.
+# 5. Each story in in-progress whose tasks are all done or canceled: done, or with story branches
+# in review: the story's branch goes into main through a review you approve or close.
+submit_story() {
+  local s=$1 b=${sbase[$1]} rd wt url key; rd=$(story_rd "$s"); wt="$PRODUCT-wt/story-${s,,}"
+  [ "$flag" != --no-forge ] || return 0
+  git -C "$PRODUCT" show-ref -q --verify "refs/heads/$b" || { say "$s: no branch $b; its review is not opened"; return 0; }
+  [ -d "$wt" ] || git -C "$PRODUCT" worktree add -q "$wt" "$b" || { say "$s: creating the worktree $wt failed"; return 0; }
+  echo "$wt" > "$rd/worktree"
+  printf '# %s\n\nticket: %s\n' "${stitle[$s]}" "$s" > "$rd/task.md"
+  { printf '# %s\n\nThe story %s: its tasks, merged into `%s`.\n\n' "${stitle[$s]}" "$s" "$b"
+    for key in $(printf '%s\n' "${!tstory[@]}" | sort -V); do
+      [ "${tstory[$key]}" = "$s" ] && printf -- '- %s %s (%s)\n' "$key" "${ttitle[$key]}" "${tstatus[$key]}"
+    done
+  } > "$rd/REPORT.md"
+  echo green > "$rd/status"; echo approve > "$rd/verdict"
+  url=$("$FACTORY_HOME/bin/forge" review "$PRODUCT" "$rd") || { say "$s: opening its review failed"; return 0; }
+  printf 'Every task is merged into `%s`. Ready for your review into main: %s\n' "$b" \
+    "${url:-run \`bin/start bin/review\` in the product repo}" | note "$s"
+  move "$s" in-review
+}
 for s in "${!sstatus[@]}"; do
   [ "${sstatus[$s]}" = in-progress ] || continue
   n=0; open=0
@@ -194,6 +232,19 @@ for s in "${!sstatus[@]}"; do
     [ "${tstory[$key]}" = "$s" ] || continue
     n=$((n + 1)); case "${tstatus[$key]}" in done|canceled) ;; *) open=1 ;; esac
   done
-  [ $n -gt 0 ] && [ $open = 0 ] && move "$s" done
+  [ $n -gt 0 ] && [ $open = 0 ] || continue
+  if [ -n "${sbase[$s]:-}" ]; then submit_story "$s"; else move "$s" done; fi
+done
+
+for s in "${!sstatus[@]}"; do
+  [ "${sstatus[$s]}" = in-review ] && [ -n "${sbase[$s]:-}" ] || continue
+  rd=$(story_rd "$s")
+  if merged "story-${s,,}" main; then move "$s" done; continue; fi
+  [ "$flag" != --no-forge ] && [ -f "$rd/worktree" ] || continue
+  [ "$("$FACTORY_HOME/bin/forge" status "$PRODUCT" "$rd" 2>/dev/null || echo error)" = closed ] || continue
+  git -C "$PRODUCT" worktree remove --force "$PRODUCT-wt/story-${s,,}" 2>/dev/null || true
+  rm -f "$rd/worktree" "$rd/status"
+  printf 'The review of the story was closed without a merge. Comment what to fix, then move the story to todo: it is planned again, its done tasks are kept, and the new tasks run on `%s`.\n' "${sbase[$s]}" | note "$s"
+  move "$s" blocked
 done
 exit 0

@@ -17,7 +17,7 @@ STATUSES=' open todo refined in-progress blocked in-review done canceled '
 FACTORY_LINE='🏭 factory'
 
 # every column a card can be moved to exists, also while empty
-mkdir -p "$BOARD"/stories/{open,todo,refined,in-progress,blocked,done,canceled} \
+mkdir -p "$BOARD"/stories/{open,todo,refined,in-progress,blocked,in-review,done,canceled} \
          "$BOARD"/tasks/{todo,in-progress,blocked,in-review,done,canceled}
 shopt -s nullglob
 

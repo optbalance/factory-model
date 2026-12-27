@@ -97,7 +97,7 @@ when it's fixed.
   `factory.properties` with `forge=github`, then follow Module 10's "Try it", including a squash
   merge and running `bin/review sync` twice.
 - **The GitHub forge can't work through a fork.** It knows one repository, the remote
-  `forge.remote` names in `factory.properties`, and uses it both to push `factory/<id>` and to open
+  `forge.remote` names in `factory.properties`, and uses it both to push `factory/task/<id>` and to open
   the pull request (`forges/github/submit.sh`; `GH_REPO` in `forges/github/lib.sh`). On a product
   you can't push to, neither choice works: with the original as the remote the push is refused;
   with your fork, the pull request opens inside the fork, where the maintainers never see it.
@@ -168,7 +168,7 @@ when it's fixed.
   false start.** `bin/cleanup <product-dir> <id>` (added 2026-10-28) is the one way to free a
   task id: it saves any work on the branch or in the worktree (besides `REPORT.md`) as
   `abandoned.patch` in the task's newest run dir, then removes `<product>-wt/<id>` and
-  `factory/<id>`; it refuses when there is work and no run dir. So far only the orchestrate skill's
+  `factory/task/<id>`; it refuses when there is work and no run dir. So far only the orchestrate skill's
   re-queue step uses it. Every other place that frees a task must call it instead of its own git
   commands, so the rules (what's kept, where, when to refuse) live in one script:
   - **False start.** When the implementer's harness call fails before doing any work (shovel 004,

@@ -162,7 +162,7 @@ sequenceDiagram
   Orch->>Run: bin/fan-out <product> <tasks of one batch>
   Run->>Run: bin/build-worker: image from main, with every dependency pre-fetched
   par each task in the batch, in parallel
-    Run->>WT: git worktree add -b factory/<id> (from main)
+    Run->>WT: git worktree add -b factory/task/<id> (from its base)
     Run->>Impl: brief: "complete the task, write REPORT.md"
     Impl->>WT: edits code, runs builds and tests
     loop up to 2 fix rounds, then escalate to implementer-strong
@@ -172,7 +172,7 @@ sequenceDiagram
     end
     Run->>Ver: run verify
     Ver-->>Run: green
-    Run->>WT: git commit on factory/<id> (without REPORT.md)
+    Run->>WT: git commit on factory/task/<id> (without REPORT.md)
     Run->>Rev: task file + diff + REPORT.md
     Rev-->>Run: VERDICT: approve / changes-needed
     loop changes-needed: up to 2 rounds
@@ -182,7 +182,7 @@ sequenceDiagram
       Run->>Rev: the whole diff again
     end
   end
-  Run->>Run: green + approve: forge submit (GitHub: push factory/<id>, open a pull request)
+  Run->>Run: green + approve: forge submit (GitHub: push factory/task/<id>, open a pull request)
   Run-->>Orch: runs/<run>/<id>/: status, verdict, REPORT.md
   Orch->>Orch: bin/collect, triage: answer questions, rewrite tasks, re-queue failures
   Orch->>You: tasks ready for review (bin/review, or their pull requests), questions, escalations
@@ -205,7 +205,7 @@ tasks until the story's tasks are merged. Three rules hold for every task:
   build tool downloads outside the worktree; elsewhere the reviewer sees the change in the diff.
 - **Done means verified.** Only `scripts/verify` decides a task is green, checked by the runner
   after the agent exits. The model can't declare itself done.
-- **You merge.** Agents never push or merge. The runner commits to local `factory/<id>`
+- **You merge.** Agents never push or merge. The runner commits to local `factory/task/<id>`
   branches; the factory's scripts (never an agent) may push them to the product's forge for your
   review, and you decide what reaches `main`.
 
@@ -281,7 +281,7 @@ except what's in the worktree and the run directory.
 | Spec, task files | product: `docs/specs/`; with a tracker, its stories and tasks | yes, on `main`, or in the tracker |
 | Plans made from the board: `brief.md`, `plan/` (task files or `QUESTIONS.md`), `planner.log` | factory: `runs/plan-<story>/<n>/` | gitignored, local history |
 | What the factory remembers about the board: run dirs per item, comments taken, exported tasks | factory: `runs/tracker/<product>/` | gitignored; needed between passes |
-| Code changes, `REPORT.md` | worktree, branch `factory/<id>` | merged by you, or dropped |
+| Code changes, `REPORT.md` | worktree, branch `factory/task/<id>` | merged by you, or dropped |
 | Briefs, `calls.log`, `verify.log`, `status`, `verdict`, `diff.patch`, `review-<n>.md`, a copy of `REPORT.md`, `task`, `worker`; from `fan-out`: `run-task.log`, `worktree`, and `build-worker.log` per run; from your reviews: `user-review-<n>.md`, `rework-<n>.md` and `rework-<n>.log`, `forge-state` | factory: `runs/<run>/<id>/` | gitignored, local history |
 | Approved dependency changes | product: build files and lockfiles, plus `docs/specs/NNN-name/dependencies.md` | yes, on `main` |
 | Failures and their fixes | factory: `docs/factory-log.md` | yes, drives factory improvements |

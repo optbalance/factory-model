@@ -102,8 +102,8 @@ name the board's columns this way when you set it up.
 | `refined` | planned: its tasks wait for your approval | n/a |
 | `in-progress` | tasks approved: the factory runs them | running, or being reworked |
 | `blocked` | the planner has a question | the factory needs a decision (comment says what) |
-| `in-review` | n/a | its review (pull request) waits for you |
-| `done` | every task is done or canceled | merged into its base (`main`) |
+| `in-review` | with story branches: every task is merged into the story's branch, and its review into `main` waits for you | its review (pull request) waits for you |
+| `done` | every task is done or canceled; with story branches, the story's branch is merged into `main` | merged into its base (`main`, or its story's branch) |
 | `canceled` | abandoned | removed by a re-plan, or abandoned by you |
 
 `canceled` is usually not a column: it is the tracker's closed or canceled state.
@@ -119,10 +119,11 @@ hand starts nothing. A `depends_on` task is met when it is merged into the depen
 
 ```
 Story:  open ─you─▶ todo ─factory: plan─▶ refined ─you─▶ in-progress ─factory─▶ done
-                     ▲  │                   │
-                     │  └─factory─▶ blocked │
-                     └──you (answer)──┘     │
-                     ▲──you (comments)──────┘
+                     ▲  │                   │                │
+                     │  └─factory─▶ blocked │                └─factory─▶ in-review ─you merge─▶ done
+                     └──you (answer)──┘  ▲  │                  (story branches)  │
+                     ▲──you (comments)───┼──┘                                    │
+                                         └──────── review closed without a merge ┘
 
 Task:   todo ─factory─▶ in-progress ─factory─▶ in-review ─you merge─▶ done (set by the factory)
           ▲                 │   ▲                  │
@@ -138,7 +139,11 @@ Story:
 | `blocked` → `todo` | you, after answering in comments | it plans again, with your comments |
 | `refined` → `todo` | you, after commenting on the story or its tasks | it plans again: updates the tasks by id, adds new ones, drops removed ones |
 | `refined` → `in-progress` | you | it starts the tasks |
-| `in-progress` → `done` | the factory | when every task is `done` or `canceled` |
+| `in-progress` → `done` | the factory | when every task is `done` or `canceled` (without story branches) |
+| `in-progress` → `in-review` | the factory | with story branches, when every task is `done` or `canceled`: it opens the review of the story's branch into `main`; the comment links it |
+| `in-review` → `done` | the factory | you merged the story's review (`main` has its commit) |
+| `in-review` → `blocked` | the factory | you closed the story's review; its branch stays |
+| `blocked` → `todo`, `done` → `todo` | you, after commenting | it plans again, unless a task is `in-progress` or `in-review`: `done` tasks are kept, never canceled, and the new tasks run on the story's branch |
 
 Task (only while its story is `in-progress`):
 
@@ -151,6 +156,15 @@ Task (only while its story is `in-progress`):
 | `in-review` → `in-progress` | the factory | you requested changes in the review: rework |
 | `in-review` → `done` | the factory | you merged the review |
 | `in-review` → `blocked` | the factory | you closed the review without merging |
+
+**Story branches.** With `story.branch.enable=true` in `factory.properties` (product contract,
+Step 6), the factory creates a story's branch, `<story.branch.prefix><key, lowercased>`
+(`factory/ta-12`), from `main` when the story moves to `in-progress`, publishes it (the forge's
+`push.sh`), and bases each of the story's tasks on it: a task branches from it, its review is
+into it, and its `depends_on` count once they are merged into it. A story branch that falls
+behind `main` is yours to resolve; the factory never rebases or merges `main` into it. The
+story's review is yours alone: approve it, or close it and re-plan the story; remarks on it
+start nothing, since it has no implementer. Without story branches every task is based on `main`.
 
 Code remarks go in the forge's review, never in tracker comments: the forge already routes them to
 the implementer (forge contract), and two channels would need rules about which one wins.
@@ -190,7 +204,7 @@ key, id, and `created`, `updated` or `canceled`. Running it twice changes nothin
   the task is created in the tracker. When the board starts a task, the factory names it
   `<key, lowercased>-<id>` (`ta-13-csv-export`), unique across stories because the key is. The
   name is the task's id everywhere outside the tracker: its branch (`<task.branch.prefix><name>`,
-  `factory/ta-13-csv-export`), run dir, worktree and the subject of its commit on its base. The
+  `factory/task/ta-13-csv-export`), run dir, worktree and the subject of its commit on its base. The
   branch carries the task's own key, so a tracker that links pull requests by the keys in branch
   names links the task, not its story. The copy a task runs from also gets a line `ticket: <key>`,
   and the GitHub forge titles the pull request `factory: <name> (<key>)`; `bin/status` shows it

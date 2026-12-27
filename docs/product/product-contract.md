@@ -121,7 +121,7 @@ The factory's `spec` and `plan` skills name what they write; don't number files 
 ```
 docs/specs/004-reporting.md                       spec NNN-name: the next free number
 docs/specs/004-reporting/dependencies.md          the dependency changes it needs
-docs/specs/004-reporting/tasks/004-02-csv-export.md    task NNN-TT-name: its id and branch factory/<id>
+docs/specs/004-reporting/tasks/004-02-csv-export.md    task NNN-TT-name: its id and branch factory/task/<id>
 ```
 
 Other files in `docs/specs/` (your own docs) are fine: the skills count only `NNN-*` names. Each
@@ -217,13 +217,16 @@ tracker.labels.all=  # the labels every story the factory takes carries; it puts
                      # (required with Linear: factory:shop)
 tracker.labels.any=  # the factory takes a story only if it carries at least one of these
 tracker.assignee=    # ... and only if it is assigned to this person (Linear: the story's assignee, me or an email)
-task.branch.prefix=factory/  # a task's branch is <prefix><id>; change it only while no task branch exists
+task.branch.prefix=factory/task/  # a task's branch is <prefix><id>; change it only while no task branch exists
+story.branch.enable=false  # true: each story gets a branch from main; its tasks go into it, and it goes
+                           # into main through one review you approve or close (tracker contract, Step 3)
+story.branch.prefix=factory/  # a story's branch is <prefix><story key>; it must not start with task.branch.prefix
 ```
 
 ### The forge
 
 With `forge=github`, every task that passes verify and the AI review is pushed as
-`factory/<id>` and gets a pull request, opened as you (your `git` and `gh` sign-in). GitHub
+`factory/task/<id>` and gets a pull request, opened as you (your `git` and `gh` sign-in). GitHub
 doesn't let you approve or request changes on your own pull request, so you send remarks as a
 review: "Review changes" → "Comment", with line comments. Your "Comment" reviews and anyone's
 "Request changes" are remarks; a colleague's "Comment", approvals and conversation comments are
@@ -233,7 +236,7 @@ re-queued. Also:
 - the host has the GitHub CLI (`gh`) signed in, and `git push` to the remote works (factory
   contract);
 - `main` is guarded by the factory itself: agents never get push credentials (they run in the
-  sandbox), and the factory's scripts push only `factory/<id>` branches. Branch protection on
+  sandbox), and the factory's scripts push only `factory/task/<id>` branches. Branch protection on
   `main` (require a pull request) adds a guard against a mistake in those scripts, where your
   plan offers it: GitHub Free has none for private repositories. Don't require an approving
   review when you are the only reviewer: nobody could give it;
@@ -251,7 +254,7 @@ Also:
 
 - **Name the board's statuses** as the contract's Step 2 does, case and spaces aside (`In
   progress` is `in-progress`). A story uses `open`, `todo`, `refined`, `in-progress`, `blocked`,
-  `done` and `canceled`; a task uses `todo`, `in-progress`, `blocked`, `in-review`, `done` and
+  `done` and `canceled`, and `in-review` with story branches; a task uses `todo`, `in-progress`, `blocked`, `in-review`, `done` and
   `canceled`. Items in any other status are ignored. With Linear, a story is a top-level issue
   and a task a sub-issue of it, both in the `tracker.project` team, so the team's workflow
   states hold both sets: name them this way, renaming or adding (Linear's defaults have no

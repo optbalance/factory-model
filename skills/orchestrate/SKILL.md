@@ -31,11 +31,11 @@ lines) and `docs/specs/NNN-name/dependencies.md`.
 - Every dependency change listed there must be on `main` already. If one isn't, stop and tell
   the user; no task runs before it lands.
 - Find each task's state:
-  - **merged:** no `factory/<id>` branch (`factory/` is the product's `task.branch.prefix` in
+  - **merged:** no `factory/task/<id>` branch (`factory/task/` is the product's `task.branch.prefix` in
     `factory.properties`, if it sets one), and `git log main --format=%s` has a subject starting
     with `factory: <id>` (a pull request squashed on a forge keeps that subject, plus ` (#<n>)`). A task merged another
     way won't show; ask the user about tasks that look done in the code.
-  - **waiting for the user:** a branch `factory/<id>` exists. `"$FACTORY_HOME/bin/review" status`
+  - **waiting for the user:** a branch `factory/task/<id>` exists. `"$FACTORY_HOME/bin/review" status`
     shows where each one's review stands.
   - **to run:** everything else.
 - The product checkout must be clean and on `main`. If not, stop and say so.

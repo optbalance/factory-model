@@ -58,8 +58,9 @@ Write every task for this:
    - **Order honestly.** If a task needs another task's code, it lists it in `depends_on`, even
      when their `touches` don't overlap. Prefer independent tasks where the story allows it.
    - **On a re-plan, keep ids.** A task that stays the same task keeps its id, even if you change
-     its body; the factory updates it in place. A task you leave out is canceled. A new task gets
-     a new id.
+     its body; the factory updates it in place. A task you leave out is canceled, unless it is
+     `done`: its work is merged, so it stays. A new task gets a new id; work that fixes or extends a
+     `done` task is a new task, never a change to the done one.
 5. **Write**, as below, then stop. Don't commit anything.
 
 ## Task files

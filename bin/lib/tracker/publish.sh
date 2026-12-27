@@ -1,7 +1,7 @@
 # Sourced by bin/tracker, which has checked the arguments and set PRODUCT, TRACKER_STATE and t().
 # publish <story> <dir>: one task per file in <dir>. A task of the story with the same id: line is
 # updated, other files become new tasks, and the story's tasks whose id isn't in <dir> are
-# canceled. Canceled tasks are never matched, and tasks without an id: line (made by hand) are left
+# canceled, except done ones. Canceled tasks are never matched, and tasks without an id: line (made by hand) are left
 # alone. A task's title is its first "# " heading, else its id. Prints key, id and what was done.
 # Every depends_on names a task of this plan (its id) or a story on the board (its key): a task of
 # another story is depended on through its story (tracker contract, Step 5).
@@ -28,14 +28,14 @@ for f in "${files[@]}"; do
   done
 done
 
-declare -A key_of
+declare -A key_of status_of
 tasks=$(t items "$story")                        # an assignment, so a failed call stops here
 while IFS=$'\t' read -r -u 3 key status _; do
   [ -n "$key" ] && [ "$status" != canceled ] || continue
   id=$(t read "$key" | task_field id)
   [ -n "$id" ] || { echo "tracker: $key has no id: line, left alone" >&2; continue; }
   [ -z "${key_of[$id]:-}" ] || die "tasks ${key_of[$id]} and $key of $story both have id $id: cancel one"
-  key_of[$id]=$key
+  key_of[$id]=$key; status_of[$id]=$status
 done 3<<<"$tasks"
 
 for id in $(printf '%s\n' "${!file_of[@]}" | sort); do
@@ -44,7 +44,7 @@ for id in $(printf '%s\n' "${!file_of[@]}" | sort); do
   printf '%s\t%s\t%s\n' "$new" "$id" "$([ "$key" = - ] && echo created || echo updated)"
 done
 for id in $(printf '%s\n' "${!key_of[@]}" | sort); do
-  [ -z "${file_of[$id]:-}" ] || continue
+  [ -z "${file_of[$id]:-}" ] && [ "${status_of[$id]}" != done ] || continue
   t move "${key_of[$id]}" canceled
   printf '%s\t%s\tcanceled\n' "${key_of[$id]}" "$id"
 done

@@ -111,7 +111,7 @@ bin/start bin/fan-out ~/projects/<product> docs/specs/NNN-name/tasks/<id>.md ...
 bin/collect                  # the newest run; or bin/collect runs/<timestamp>
 ```
 
-`fan-out` creates `~/projects/<product>-wt/<id>` on branch `factory/<id>` (the product's `task.branch.prefix`, `factory/` by default) for each task, runs
+`fan-out` creates `~/projects/<product>-wt/<id>` on branch `factory/task/<id>` (the product's `task.branch.prefix`, `factory/task/` by default) for each task, runs
 them in parallel and writes to `runs/<timestamp>/<id>/`. A task that passes verify and the AI
 review is submitted to the product's forge (`factory.properties`, product contract Step 6): on
 GitHub it gets a pull request. `collect` shows per task what to do next: review a green,
@@ -155,7 +155,7 @@ bin/review status ~/projects/<product>              # one line per task, with it
 
 For a closed pull request, `sync` removes the task's branch from the remote (only if nobody
 else pushed to it), so the task can be re-queued under the same id. `sync` acts only on this
-machine's tasks (a `factory/<id>` branch with a run dir here), never on
+machine's tasks (a `factory/task/<id>` branch with a run dir here), never on
 other people's branches or pull requests on the same remote. Run it after you review; the
 orchestrate skill also runs it. `bin/start` is needed when a rework may start: the agents need
 the secrets.
@@ -174,10 +174,12 @@ timer runs `bin/sync` every few minutes, and each pass acts on what changed:
 | Write a story (status `open`) with the product's labels and assignee (`tracker.labels.all`, `tracker.labels.any`, `tracker.assignee`; none on a `files` board), or have the `spec` skill write it | nothing: `open` is yours; a story that doesn't match is never seen |
 | Move the story to `todo` | plans it headless: tasks on the story and `refined`, or questions as a comment and `blocked` |
 | Answer in comments (on the story or its tasks), move it back to `todo` | plans it again with your comments; a task that stays keeps its id and is updated, a dropped one is `canceled` |
-| Move the story to `in-progress` | runs its tasks, at most 3 at a time, by `depends_on` and `touches`; each goes `in-progress`, then `in-review` with the pull request's link, or `blocked` with the reason |
+| Move the story to `in-progress` | with `story.branch.enable=true`, first creates and publishes the story's branch (`factory/<story key>`) from `main`, and bases its tasks on it; then runs its tasks, at most 3 at a time, by `depends_on` and `touches`; each goes `in-progress`, then `in-review` with the pull request's link, or `blocked` with the reason |
 | Review the pull request: merge, request changes, or close | `done`; a rework (`in-progress`, then `in-review` again); or `blocked` |
-| Edit a `blocked` task or comment on it, move it to `todo` | runs it again from `main`, with your comments; the earlier attempt is kept as `abandoned.patch` |
+| Edit a `blocked` task or comment on it, move it to `todo` | runs it again from its base (`main`, or the story's branch), with your comments; the earlier attempt is kept as `abandoned.patch` |
 | Move a task to `canceled` | leaves it; the story is `done` when every task is `done` or `canceled` |
+| (story branches) Every task is `done` or `canceled` | opens the review of the story's branch into `main` and moves the story to `in-review`, with the link (local forge: `bin/start bin/review`) |
+| Merge the story's review, or close it | `done`; or `blocked`: comment, move it to `todo`, and it is planned again on the same branch, its `done` tasks kept |
 
 ### The `files` board
 

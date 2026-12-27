@@ -31,7 +31,16 @@ tasks() {
     done < <(ls -d "$FACTORY_HOME"/runs/*/"$id"/worktree 2>/dev/null | sort)
     printf '%s\t%s\n' "$id" "$rd"
   done
+  local f rd
+  for f in "$FACTORY_HOME"/runs/story/*/*/worktree; do
+    [ -f "$f" ] || continue
+    rd=$(dirname "$f")
+    [ "$(cat "$f")" = "$P-wt/$(basename "$rd")" ] || continue
+    git -C "$P" show-ref -q --verify "refs/heads/$(review_branch "$rd" "$prefix")" || continue
+    printf '%s\t%s\n' "$(basename "$rd")" "$rd"
+  done
 }
+is_story() { [ -f "$1/story" ]; }
 . "$FACTORY_HOME/bin/lib/lock.sh"; . "$FACTORY_HOME/bin/lib/product.sh"
 running() { run_alive "$1"; }                           # its first run or a rework
 fstatus() { "$FACTORY_HOME/bin/forge" status "$P" "$1" 2>/dev/null || echo error; }
@@ -69,14 +78,14 @@ update_base() {
 # cleanup <id>: remove a merged task's worktree (if it holds nothing but REPORT.md, whose copy is
 # in the run dir) and its branch, which isn't an ancestor of main: every forge squashes it
 cleanup() {
-  local wt="$P-wt/$1"
+  local wt="$P-wt/$1" branch; branch=$(review_branch "$2" "$prefix")
   if [ -d "$wt" ]; then
     if git -C "$wt" status --porcelain | grep -v '^?? REPORT.md$' | grep -q .; then
       echo "review: $1: $wt has changes besides REPORT.md; left in place, with its branch" >&2; return 0
     fi
     git -C "$P" worktree remove --force "$wt"
   fi
-  git -C "$P" branch -q -D "$prefix$1" && echo "review: $1: merged, worktree and branch removed"
+  git -C "$P" branch -q -D "$branch" && echo "review: $1: merged, worktree and branch removed"
 }
 
 case "$mode" in
@@ -97,17 +106,18 @@ status)
 
 sync)
   lock || exit 1
-  merged=(); rework=(); resume=(); red=0; declare -A bases=()
+  merged=(); rework=(); resume=(); red=0; declare -A bases=() rdof=()
   while IFS=$'\t' read -r id rd; do
     [ -n "$rd" ] || { echo "review: $id: no run dir on this machine, not touched"; continue; }
     running "$rd" && { echo "review: $id: running"; continue; }
     rework_interrupted "$rd" && { echo "review: $id: its rework stopped before it finished; running it again"; resume+=("$rd"); continue; }
     st=$(fstatus "$rd")
     case "$st" in
-      changes-requested) rework+=("$rd") ;;
-      merged)            merged+=("$id"); bases[$(task_base "$rd")]=1 ;;
+      changes-requested) if is_story "$rd"; then echo "review: $id: a story's review has no implementer: approve it, or close it and re-plan the story"
+                         else rework+=("$rd"); fi ;;
+      merged)            merged+=("$id"); rdof[$id]=$rd; bases[$(task_base "$rd")]=1 ;;
       error)             echo "review: $id: asking the forge failed; see why with: bin/forge status $P $rd" >&2; red=1 ;;
-      closed)            "$FACTORY_HOME/bin/forge" discard "$P" "$rd" || red=1
+      closed)            is_story "$rd" || "$FACTORY_HOME/bin/forge" discard "$P" "$rd" || red=1
                          echo "review: $id: closed without a merge; its worktree and branch are kept until it runs again" ;;
       *)                 echo "review: $id: $st" ;;
     esac
@@ -118,7 +128,7 @@ sync)
       [ "$forge" = local ] || update_base "$b" || { ok=0; red=1; }
       [ $ok = 0 ] || [ $red = 1 ] || verify_base "$b" || red=1
     done
-    for id in "${merged[@]}"; do cleanup "$id"; done
+    for id in "${merged[@]}"; do cleanup "$id" "${rdof[$id]}"; done
   fi
   # reworks: new remarks, and rounds a reboot interrupted (--resume: the same remarks again)
   for mode in rework resume; do
@@ -154,13 +164,14 @@ pick)
     last=$(ls "$rd"/review-[0-9]*.md 2>/dev/null | sort -V | tail -1 || true)
     [ -n "$last" ] && { echo; echo "--- AI review ($(basename "$last")):"; cat "$last"; }
     echo; read -rp "Enter shows the diff (q leaves the pager) " _
-    git -C "$P" diff "$(task_base "$rd")...$prefix$id"
+    git -C "$P" diff "$(task_base "$rd")...$(review_branch "$rd" "$prefix")"
     echo; PS3="Decision for $id: "; d=""
-    select d in approve remarks re-queue skip; do [ -n "$d" ] && break; done
+    choices=(approve remarks re-queue skip); is_story "$rd" && choices=(approve close skip)
+    select d in "${choices[@]}"; do [ -n "$d" ] && break; done
     case "$d" in
       approve)
         lock || continue
-        if "$FACTORY_HOME/bin/forge" merge "$P" "$rd"; then verify_base "$(task_base "$rd")" || true; cleanup "$id"; fi
+        if "$FACTORY_HOME/bin/forge" merge "$P" "$rd"; then verify_base "$(task_base "$rd")" || true; cleanup "$id" "$rd"; fi
         unlock ;;
       remarks)
         "$FACTORY_HOME/bin/rework" --check || continue
@@ -170,9 +181,10 @@ pick)
         mv "$f" "$rd/remarks.pending.md"                 # what forges/local/remarks.sh hands over
         nohup "$FACTORY_HOME/bin/rework" "$rd" > "$rd/rework.out" 2>&1 &
         echo "review: rework of $id started; follow it with: bin/review status $id" ;;
-      re-queue)
+      re-queue|close)
         echo "decision=closed" >> "$rd/forge-state"      # what forges/local/status.sh reports as closed
-        echo "review: $id marked closed; the orchestrate skill rewrites its task file and re-queues it" ;;
+        if is_story "$rd"; then echo "review: $id closed; the story goes to blocked: comment on it, then move it to todo to re-plan"
+        else echo "review: $id marked closed; the orchestrate skill rewrites its task file and re-queues it"; fi ;;
       *) ;;
     esac
   done
