@@ -45,7 +45,7 @@ shown. Update this table as each one lands.
 
 ```bash
 cd ~/factory-model
-bin/start claude --plugin-dir adapters/claude/plugin       # Claude Code
+bin/start claude --plugin-dir harnesses/claude/plugin       # Claude Code
 ```
 
 `bin/start` loads the secrets from `~/.config/factory/env` and starts the command with them,
@@ -54,7 +54,7 @@ harnesses: the harness must also load the factory's skills and guards, the way i
 `docs/how-to/building-the-factory.md` says (Module 0, then Module 4's harness-specific steps).
 For Claude Code that is `--plugin-dir`; a plain `bin/start claude` has the secrets but no
 `/factory:` skills and no guards. From a product repo, give the full paths:
-`~/factory-model/bin/start claude --plugin-dir ~/factory-model/adapters/claude/plugin`.
+`~/factory-model/bin/start claude --plugin-dir ~/factory-model/harnesses/claude/plugin`.
 Everything the orchestrator runs inherits the secrets, and `bin/sandbox` passes on the names listed in
 `config/sandbox-env`. If `bin/sandbox` prints `<NAME> (config/sandbox-env) is not set`, the
 orchestrator wasn't started through `bin/start`, or the file lacks that line.
@@ -62,7 +62,7 @@ orchestrator wasn't started through `bin/start`, or the file lacks that line.
 Choose the sandbox backend with `SANDBOX` before starting (default `docker`):
 
 ```bash
-SANDBOX=podman bin/start claude --plugin-dir adapters/claude/plugin
+SANDBOX=podman bin/start claude --plugin-dir harnesses/claude/plugin
 ```
 
 ## 2. Plug in a product (once per product)
@@ -87,7 +87,7 @@ SANDBOX=podman bin/start claude --plugin-dir adapters/claude/plugin
 ## 3. Rebuild the worker image
 
 Run `bin/build-worker` again whenever the product's `main` changes its toolchain or dependencies,
-or the factory changes `sandbox/Containerfile`, an adapter's `Containerfile` or the harnesses in
+or the factory changes `sandbox/Containerfile`, a harness's `Containerfile` (`harnesses/<harness>/`) or the harnesses in
 `config/routing.json`. Changes to guards, roles, skills or routing models need no rebuild: the
 factory is mounted into the sandbox read-only at run time.
 

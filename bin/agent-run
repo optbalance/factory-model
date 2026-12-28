@@ -10,11 +10,11 @@ harness=$(jq -r .harness <<<"$cfg")
 [ -f "$FACTORY_HOME/roles/$role.md" ] || { echo "agent-run: no role prompt roles/$role.md" >&2; exit 2; }
 mkdir -p "$rundir"
 # System prompt: the product's instructions (bin/lib/product.sh), then the role prompt.
-# Adapters pass this file on; they never read AGENTS.md or roles/ themselves.
+# Harness runners pass this file on; they never read AGENTS.md or roles/ themselves.
 . "$FACTORY_HOME/bin/lib/product.sh"
 { product_file "$workdir" AGENTS.md \
     || { echo "agent-run: AGENTS.md is neither committed on main nor in $(product_aux "$workdir")/ (product contract, Step 2)" >&2; exit 1; }
   echo; cat "$FACTORY_HOME/roles/$role.md"; } > "$rundir/$role.system.md"
 echo "$(date -Is) $role $(jq -r .model <<<"$cfg") sandbox=${SANDBOX:-docker} harness=$harness" >> "$rundir/calls.log"
 exec "$FACTORY_HOME/bin/sandbox" --job "$role" "$workdir" "$rundir" -- \
-     "$FACTORY_HOME/adapters/$harness/run.sh" "$cfg" "$role" "$workdir" "$prompt" "$rundir"
+     "$FACTORY_HOME/harnesses/$harness/run.sh" "$cfg" "$role" "$workdir" "$prompt" "$rundir"

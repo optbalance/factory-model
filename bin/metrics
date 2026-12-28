@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # usage: metrics [--tsv | --summary] [dir...]   (dirs: runs, fan-out runs or task run dirs; default: all of runs/)
 # Turns run logs into numbers. Each call in a task's calls.log is matched with a row from its
-# harness's parser (adapters/<harness>/metrics.sh), in call order. Prints:
+# harness's parser (harnesses/<harness>/metrics.sh), in call order. Prints:
 #   per task:  status, verdict, implementer model, calls, fix rounds, escalation, review rounds with
 #              changes-needed, turns, duration, cost; most turns first, so outliers lead
 #   per role × harness × model: calls, turns, duration, tokens, cost, and for implementers the pass
@@ -27,7 +27,7 @@ calls() {
       h=$(sed -n 's/.*harness=\([^ ]*\).*/\1/p' <<<"$rest")
       [ -n "$h" ] || h=$(jq -r --arg r "$role" '.roles[$r].harness // empty' "$routing")   # logs before harness= was recorded
       if [ -z "${rows[$role]+x}" ]; then
-        p="$FACTORY_HOME/adapters/$h/metrics.sh"
+        p="$FACTORY_HOME/harnesses/$h/metrics.sh"
         if [ -x "$p" ] && [ -f "$d/$role.events.jsonl" ]; then rows[$role]=$("$p" "$d/$role.events.jsonl" || true)
         else rows[$role]=""; fi
         used[$role]=0

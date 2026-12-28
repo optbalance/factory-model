@@ -1,7 +1,7 @@
-# Adapter contract
+# Harness contract
 
-What an adapter must provide so the factory can run a harness. One adapter per harness, in
-`adapters/<harness>/`. Everything specific to that harness (CLI flags, config and hook formats,
+What a harness must provide so the factory can run it. One directory per harness, in
+`harnesses/<harness>/`. Everything specific to that harness (CLI flags, config and hook formats,
 install steps, auth variables, session handling) lives there and nowhere else; the rest of the
 factory calls it through one neutral interface. Work through the steps in order. Worked examples
 for Pi, Claude Code, Codex and Antigravity are in `docs/how-to/building-the-factory.md` (the
@@ -9,20 +9,20 @@ for Pi, Claude Code, Codex and Antigravity are in `docs/how-to/building-the-fact
 `docs/factory/factory-contract.md`; what a product must provide is in
 `docs/product/product-contract.md`.
 
-| Step | What | Adapter file |
+| Step | What | Harness file |
 |---|---|---|
-| 1 | Image layer | `adapters/<harness>/Containerfile` |
+| 1 | Image layer | `harnesses/<harness>/Containerfile` |
 | 2 | Authentication | names in `config/sandbox-env` |
-| 3 | Guard wiring | hook, extension or plugin under `adapters/<harness>/` |
+| 3 | Guard wiring | hook, extension or plugin under `harnesses/<harness>/` |
 | 4 | Skills | the same, pointing at `skills/` |
-| 5 | The runner: `run.sh` | `adapters/<harness>/run.sh` |
-| 6 | Usage: `metrics.sh` | `adapters/<harness>/metrics.sh` |
+| 5 | The runner: `run.sh` | `harnesses/<harness>/run.sh` |
+| 6 | Usage: `metrics.sh` | `harnesses/<harness>/metrics.sh` |
 | 7 | Routing keys | entries in `config/routing.json` |
 | 8 | Check | — |
 
-The adapter is only a translator. It never decides policy: what is blocked comes from `guards/`,
+The harness directory is only a translator. It never decides policy: what is blocked comes from `guards/`,
 what each role does from `roles/` and `config/routing.json`, what the product is from its
-`AGENTS.md`. If an adapter needs a rule of its own, the rule belongs in one of those places.
+`AGENTS.md`. If a harness needs a rule of its own, the rule belongs in one of those places.
 
 ---
 
@@ -73,7 +73,7 @@ has, including ones a role doesn't use today. If the guard can't be run (missing
 `FACTORY_HOME`, a crash), block.
 
 **Why:** the guards are the factory's rules for agents (no push, no secrets files, no
-`curl | sh` and so on). They're written and tested once (`guards/test.sh`); the adapter only
+`curl | sh` and so on). They're written and tested once (`guards/test.sh`); the harness only
 calls them. A harness without a pre-tool hook can't meet this step.
 
 ## Step 4. Skills
@@ -85,7 +85,7 @@ format), explicitly on every run, and no other skills.
 
 ## Step 5. The runner: `run.sh`
 
-**What:** an executable `adapters/<harness>/run.sh`. `bin/agent-run` calls it inside the sandbox
+**What:** an executable `harnesses/<harness>/run.sh`. `bin/agent-run` calls it inside the sandbox
 with five arguments:
 
 ```
@@ -104,7 +104,7 @@ It must:
 
 1. **Run the agent in `workdir`** with the prompt from `prompt` and the system prompt from
    `$rundir/$role.system.md`. `agent-run` writes that file: the product's `AGENTS.md`
-   (`bin/lib/product.sh` finds it), then `roles/<role>.md`. The adapter never reads `AGENTS.md` or `roles/`
+   (`bin/lib/product.sh` finds it), then `roles/<role>.md`. The harness's `run.sh` never reads `AGENTS.md` or `roles/`
    itself. If the harness has no system-prompt flag, put the file first in the prompt, so it
    stays a stable prefix.
 2. **Load nothing from the worktree or the host except the work itself.** Ignore project config
@@ -135,7 +135,7 @@ in it (the fix round, the reviewer), and could switch off the guards.
 
 ## Step 6. Usage: `metrics.sh`
 
-**What:** an executable `adapters/<harness>/metrics.sh <events-file>` that reads a
+**What:** an executable `harnesses/<harness>/metrics.sh <events-file>` that reads a
 `$role.events.jsonl` and prints one tab-separated row per call, in call order:
 
 ```
@@ -162,14 +162,14 @@ the parsers are the only code that knows them.
 
 ## Step 7. Routing keys
 
-**What:** document the keys the adapter reads from a routing entry, with defaults:
+**What:** document the keys the harness's `run.sh` reads from a routing entry, with defaults:
 
 | Key | Kind | Meaning |
 |---|---|---|
-| `harness` | neutral, required | the adapter's directory name |
+| `harness` | neutral, required | the harness's directory name under `harnesses/` |
 | `model` | neutral, required | a model ID in the harness's vocabulary |
 | `output` | neutral | `events` (default) or `text` |
-| anything else | the adapter's own | for example `effort`, `tools`, `access`, `timeout`, `budget_usd` |
+| anything else | the harness's own | for example `effort`, `tools`, `access`, `timeout`, `budget_usd` |
 
 Read-only roles (reviewer, scout) must be read-only **by configuration**: a tool allowlist, a
 deny list or the harness's own sandbox mode. Never by asking in the prompt.
@@ -179,7 +179,7 @@ switching a role to another harness means editing one entry.
 
 ## Step 8. Check
 
-Before routing a real role to the adapter, check inside the sandbox, on each backend you use:
+Before routing a real role to the harness, check inside the sandbox, on each backend you use:
 
 1. **Image:** `bin/build-worker <product-dir> <harness>`, then
    `bin/sandbox <wt> <rd> -- <harness> --version` prints the pinned version.
@@ -198,7 +198,7 @@ Before routing a real role to the adapter, check inside the sandbox, on each bac
    `git -C <wt> status --porcelain` stays empty.
 7. **Output and exit:** `output: text` writes only the final answer to `$role.out.md`; an unknown
    model makes `run.sh` exit non-zero.
-8. **Usage:** after checks 5–7, `adapters/<harness>/metrics.sh $rd/<role>.events.jsonl` prints one
+8. **Usage:** after checks 5–7, `harnesses/<harness>/metrics.sh $rd/<role>.events.jsonl` prints one
    row per call, with turns and cost that match the harness's own report.
 
 Then route one cheap role to it (`docs/factory/operating-the-factory.md`) and update the

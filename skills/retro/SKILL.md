@@ -75,10 +75,10 @@ Then pick the layer the fix goes into:
 | Bad code passed | a test, `scripts/verify`, or the reviewer role |
 | Task was badly scoped | the `plan` skill and `roles/planner.md` rules / task template |
 | One model keeps failing one kind of task | `config/routing.json` |
-| A harness ignored a guard, flag or config | that harness's adapter (`adapters/<name>/`) |
+| A harness ignored a guard, flag or config | that harness's directory (`harnesses/<name>/`) |
 
 Product knowledge never goes into the factory repo, and harness specifics only into
-`adapters/`. If a fix would break that, it belongs in the product, or it needs the user's
+`harnesses/`. If a fix would break that, it belongs in the product, or it needs the user's
 decision.
 
 ## 3. Propose

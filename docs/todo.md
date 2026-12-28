@@ -59,9 +59,9 @@ when it's fixed.
   switch the implementer to another provider by editing only `config/routing.json`, and the same
   task still goes green, was replaced by a model switch within Claude (`sonnet` → `opus`). That
   proves model routing, not that `bin/agent-run`, `bin/run-task` and the run artifacts they read
-  are free of Claude-specific assumptions. What could go wrong: the second adapter breaks the
-  runner, or needs changes outside `adapters/`. Fix: when a second provider or harness is
-  available, write its adapter (`docs/adapter/adapter-contract.md`), switch only the implementer's
+  are free of Claude-specific assumptions. What could go wrong: the second harness breaks the
+  runner, or needs changes outside `harnesses/`. Fix: when a second provider or harness is
+  available, write its `harnesses/<name>/` (`docs/harness/harness-contract.md`), switch only the implementer's
   routing entry, and rerun a small task to green; then do the same for the harness.
 - **Verify fix rounds and escalation in `bin/run-task` have never run.** Module 3's second "Try
   it" (`docs/how-to/building-the-factory.md`) was skipped: no run so far failed verify, so the
@@ -73,7 +73,7 @@ when it's fixed.
   `red`. Test it when the first real task goes red,
   or with a task the existing tests contradict; expect `calls.log` to show three `implementer`
   calls and one `implementer-strong`. A run that changes nothing ends `green` with
-  verdict `changes-needed` (the reviewer sees an empty diff). The same run tests `adapters/claude/metrics.sh` on a
+  verdict `changes-needed` (the reviewer sees an empty diff). The same run tests `harnesses/claude/metrics.sh` on a
   continued session (`docs/how-to/building-the-factory.md`, Module 8, Claude step 2): whether
   `num_turns` and `duration_ms` accumulate like cost does.
 - **The reviewer is the same model family as the implementer.** Module 5's design
@@ -175,8 +175,8 @@ when it's fixed.
     005 on 2026-10-23 and 007 on 2026-10-28: authentication failed at turn 1), `bin/run-task`
     ignores the failure (`run ... || true` in `call()`), `scripts/verify` passes on the unchanged
     `main`, and the run ends `green` with review `error`; the branch and worktree stay, and
-    `bin/fan-out` refuses the task until someone removes them. Fix: `adapters/claude/run.sh` exits
-    non-zero when the result has `is_error: true` (add it to `docs/adapter/adapter-contract.md`);
+    `bin/fan-out` refuses the task until someone removes them. Fix: `harnesses/claude/run.sh` exits
+    non-zero when the result has `is_error: true` (add it to `docs/harness/harness-contract.md`);
     `bin/run-task` ends with status `not-started` when the first implementer call fails and the
     worktree is unchanged, skipping verify and review; `bin/fan-out`, which created the worktree
     and branch, calls `bin/cleanup` for that status; `bin/collect` shows `not-started` with the end
@@ -201,7 +201,7 @@ when it's fixed.
   names (a way to mark which are required in `config/sandbox-env`) before creating any worktree
   and refuses to start (exit 2).
 - **`bin/` has outgrown separate bash scripts.** About 980 lines across 15 `bin/` scripts, the
-  forge scripts and the adapters (2026-10-28), and the same parts are repeated instead of shared:
+  forge scripts and the harness scripts (2026-10-28), and the same parts are repeated instead of shared:
   - the `FACTORY_HOME` preamble in 11 scripts;
   - finding the product's main checkout (`rev-parse --git-common-dir`) in `cleanup`, `review`,
     `rework` and `sandbox`;
@@ -215,13 +215,13 @@ when it's fixed.
   tests only run end to end. Fix: join the scripts into one CLI application (`factory <command>`:
   `fan-out`, `collect`, `review`, `cleanup`, `sandbox`, ...) written in a platform-independent
   language, with a typed model of product, task, run and worktree in one place, unit tests, and
-  the forge and adapter contracts as interfaces. Things to decide first:
+  the forge and harness contracts as interfaces. Things to decide first:
   - the language: a single static binary (Go) adds nothing the host must install, while Python
     needs an interpreter on every host;
-  - what stays a script: anything that runs inside the worker image (`adapters/*/run.sh`, the
+  - what stays a script: anything that runs inside the worker image (`harnesses/*/run.sh`, the
     hooks in `guards/`) either stays bash or needs the CLI in the image;
-  - the forge and adapter contracts (`docs/forge/forge-contract.md`,
-    `docs/adapter/adapter-contract.md`) are defined as scripts per forge or harness, so decide
+  - the forge and harness contracts (`docs/forge/forge-contract.md`,
+    `docs/harness/harness-contract.md`) are defined as scripts per forge or harness, so decide
     whether they stay as external scripts the CLI calls (keeping them pluggable) or become modules;
   - `docs/how-to/building-the-factory.md` teaches each module through these bash listings and has
     to be rewritten with them;

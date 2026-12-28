@@ -4,8 +4,8 @@ This repo is the factory: the process that builds products, not a product itself
 any product, with any harness. Read `docs/how-to/how-the-factory-works.md` for the big picture and
 `docs/how-to/building-the-factory.md` for the details. What a product must provide is in
 `docs/product/product-contract.md`; what the machine must provide is in
-`docs/factory/factory-contract.md`, what a harness adapter must provide is in
-`docs/adapter/adapter-contract.md`, what a forge (git host) must provide is in
+`docs/factory/factory-contract.md`, what a harness must provide is in
+`docs/harness/harness-contract.md`, what a forge (git host) must provide is in
 `docs/forge/forge-contract.md`, what an issue tracker must provide is in
 `docs/tracker/tracker-contract.md`, and how to run the factory is in
 `docs/factory/operating-the-factory.md`.
@@ -15,9 +15,9 @@ any product, with any harness. Read `docs/how-to/how-the-factory-works.md` for t
 1. **No product knowledge.** This repo holds only *how* work is done. Never add anything specific
    to one product: its name, domain, code, stack, toolchain, dependencies or config. That belongs
    in the product repo (its `AGENTS.md`, `scripts/verify`, `toolchain.Containerfile`).
-2. **Harness-agnostic outside `adapters/`.** Everything specific to one harness (CLI flags,
+2. **Harness-agnostic outside `harnesses/`.** Everything specific to one harness (CLI flags,
    config and hook formats, install steps, auth variables, session handling) lives only in
-   `adapters/<harness>/`. Code outside `adapters/` must work unchanged with every harness. The
+   `harnesses/<harness>/`. Code outside `harnesses/` must work unchanged with every harness. The
    same holds for forges: everything specific to one git host (its CLI, API, URLs) lives only in
    `forges/<forge>/`. And for trackers: everything specific to one issue tracker (its CLI, API,
    URLs, statuses, how it stores a body) lives only in `trackers/<tracker>/`.

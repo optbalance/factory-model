@@ -5,7 +5,7 @@ It skips what you already know (context files, skills, the basics of worktrees, 
 sub-agents) and focuses on the parts that turn those pieces into a system.
 
 The factory is **independent of any harness or LLM provider**. It is one factory with one thin
-adapter per harness in `adapters/<name>/`, not one factory per harness. This course covers four:
+harness directory per harness in `harnesses/<name>/`, not one factory per harness. This course covers four:
 
 | Harness | Why use it | Models |
 |---|---|---|
@@ -21,7 +21,7 @@ Each module has a **goal**, what to **build**, the **harness-specific steps** (P
 Codex, Antigravity), how to **try it** on the real product, and a **done when** check. This course
 explains how to build the factory; to run it, use the short references `docs/factory/factory-contract.md`
 (what the machine needs) and `docs/factory/operating-the-factory.md` (which command for which job);
-what every adapter must do is in `docs/adapter/adapter-contract.md`. The neutral part is
+what every harness must do is in `docs/harness/harness-contract.md`. The neutral part is
 done once. The harness-specific steps are done for each harness you use. Start with Pi, and add
 the others once Module 3 passes. Don't move to the next module until you pass the check.
 
@@ -40,9 +40,9 @@ the others once Module 3 passes. Don't move to the next module until you pass th
 
 ## Design rules
 
-1. **Neutral core, thin adapters.** Anything that describes *how work is done* is plain files:
+1. **Neutral core, thin harness layers.** Anything that describes *how work is done* is plain files:
    Markdown, shell scripts and JSON. Skills, roles, task templates, guards, the verify contract
-   and the orchestration scripts belong to the core. Only the adapter knows harness-specific
+   and the orchestration scripts belong to the core. Only `harnesses/<harness>/` knows harness-specific
    flags and APIs.
 2. **Scripts control the flow, models make judgments.** Batching, worktrees, verification,
    commits, retries and routing are deterministic code. Models write specs, plans, code and
@@ -66,7 +66,7 @@ The factory and the product are **two separate repos** with a clear contract bet
 
 | | `factory-model` (this repo) | `<product>` (your project) |
 |---|---|---|
-| Holds | *How* work gets done: skills, roles, guards, routing, runner scripts, adapters, run logs | *What* is being built: code, tests, product docs, specs |
+| Holds | *How* work gets done: skills, roles, guards, routing, runner scripts, harness integrations, run logs | *What* is being built: code, tests, product docs, specs |
 | Knowledge | Process knowledge, the same for any project | Domain knowledge, specific to this project |
 | Git history | Changes to the factory | Changes to the product |
 
@@ -86,7 +86,7 @@ The factory and the product are **two separate repos** with a clear contract bet
 **How they connect:**
 
 ```
-~/factory-model/          ← core + adapters + logs
+~/factory-model/          ← core + harnesses + logs
 ~/projects/<product>/     ← the product
 ~/projects/<product>-wt/  ← worktrees for parallel workers (outside the product repo)
 ```
@@ -95,14 +95,14 @@ The factory and the product are **two separate repos** with a clear contract bet
 
 ## Module 0: Scaffold the factory
 
-**Goal:** the neutral core layout, plus the adapters for the harnesses you use.
+**Goal:** the neutral core layout, plus `harnesses/<harness>/` for each harness you use.
 
 **Build:**
 
 ```
 factory-model/
 ├── AGENTS.md                  # how to work ON the factory itself
-├── package.json               # makes this repo a Pi package (Pi adapter manifest only)
+├── package.json               # makes this repo a Pi package (Pi harness manifest only)
 ├── config/
 │   ├── routing.json           # role → harness + model
 │   ├── routing.<name>.json    # alternative routings (e.g. routing.claude.json), copied over routing.json or passed to bin/eval
@@ -114,7 +114,7 @@ factory-model/
 ├── guards/                    # neutral guard scripts + their tests
 ├── bin/                       # start, sandbox, build-worker, agent-run, run-task, fan-out, collect, metrics, forge, tracker, rework, review, eval, check-product, check-factory
 │   └── lib/                   # helpers the scripts source: env.sh (secrets), product.sh (where a product's files are), properties.sh (factory.properties), state.sh (state files), lock.sh (is a run alive), task.sh (task fields), tracker/ (publish, plan, sync)
-├── adapters/
+├── harnesses/
 │   ├── pi/
 │   │   ├── Containerfile      # Pi layer of the worker image
 │   │   ├── run.sh             # translates agent-run → pi CLI
@@ -159,15 +159,15 @@ factory-model/
     ├── factory/
     │   ├── factory-contract.md     # what the machine must provide (tools, sandbox, secrets)
     │   └── operating-the-factory.md # which command for which job
-    ├── adapter/
-    │   └── adapter-contract.md     # what every adapters/<harness>/ must provide
+    ├── harness/
+    │   └── harness-contract.md     # what every harnesses/<harness>/ must provide
     ├── forge/
     │   └── forge-contract.md       # what every forges/<forge>/ must provide
     └── factory-log.md
 ```
 
 `bin/check-factory` checks this layout and creates anything missing (directories empty, files
-empty). For `adapters/` it only checks the directory itself, because its content depends on which
+empty). For `harnesses/` it only checks the directory itself, because its content depends on which
 harnesses you use. It skips `docs/`, which is documentation, not structure. It prints `All good, structure complete`, or the list of what it created.
 
 Add `FACTORY_HOME` to your shell profile, because the guards need it in every harness:
@@ -177,7 +177,7 @@ echo 'export FACTORY_HOME=~/factory-model' >> ~/.bashrc
 ```
 
 Factory `AGENTS.md`: keep it short. Describe the layout and the design rules above, and add one rule:
-*product-specific knowledge never goes here, and harness-specific code only goes in `adapters/`.*
+*product-specific knowledge never goes here, and harness-specific code only goes in `harnesses/`.*
 
 ### Harness-specific steps
 
@@ -195,7 +195,7 @@ Factory `AGENTS.md`: keep it short. Describe the layout and the design rules abo
      "name": "factory-model",
      "private": true,
      "pi": {
-       "extensions": ["./adapters/pi/extensions/factory-guards.ts"],
+       "extensions": ["./harnesses/pi/extensions/factory-guards.ts"],
        "skills": ["./skills"]
      }
    }
@@ -210,10 +210,10 @@ Factory `AGENTS.md`: keep it short. Describe the layout and the design rules abo
 2. Create the plugin that carries the factory into Claude Code. It's the counterpart of Pi's
    `package.json`:
    ```bash
-   mkdir -p adapters/claude/plugin/{.claude-plugin,hooks}
-   ln -s ../../../skills adapters/claude/plugin/skills      # the neutral skills, not a copy
+   mkdir -p harnesses/claude/plugin/{.claude-plugin,hooks}
+   ln -s ../../../skills harnesses/claude/plugin/skills      # the neutral skills, not a copy
    ```
-   `adapters/claude/plugin/.claude-plugin/plugin.json`:
+   `harnesses/claude/plugin/.claude-plugin/plugin.json`:
    ```json
    { "name": "factory", "version": "0.1.0", "description": "Factory skills and guards" }
    ```
@@ -221,26 +221,26 @@ Factory `AGENTS.md`: keep it short. Describe the layout and the design rules abo
 3. For interactive sessions, load the plugin per session so nothing is written to the product
    repo:
    ```bash
-   claude --plugin-dir ~/factory-model/adapters/claude/plugin
+   claude --plugin-dir ~/factory-model/harnesses/claude/plugin
    ```
    Start sessions this way when you want the factory's skills and guards. Skills then appear
    namespaced, as `/factory:spec`, `/factory:plan` and so on. Plain `claude` stays unchanged.
-   Headless workers get the same flag from `adapters/claude/run.sh`. From Module 4 on, factory
+   Headless workers get the same flag from `harnesses/claude/run.sh`. From Module 4 on, factory
    sessions start it through `bin/start`.
 
    Optional, for convenience: save the command as an alias in your shell profile. It's yours, not
    part of the factory; nothing in the factory uses it:
    ```bash
-   echo "alias claude-factory='claude --plugin-dir ~/factory-model/adapters/claude/plugin'" >> ~/.bashrc
+   echo "alias claude-factory='claude --plugin-dir ~/factory-model/harnesses/claude/plugin'" >> ~/.bashrc
    ```
 4. Claude Code only runs Anthropic models. Your second provider for routing comes from Pi or Codex.
 
 **Codex:**
 
 1. Install it (`npm install -g @openai/codex`) and sign in with `codex login`, or use an API key.
-2. Create `adapters/codex/config.toml`, the base config every run starts from:
+2. Create `harnesses/codex/config.toml`, the base config every run starts from:
    ```toml
-   # copied into each run's CODEX_HOME by adapters/codex/run.sh
+   # copied into each run's CODEX_HOME by harnesses/codex/run.sh
    [features]
    hooks = true
    ```
@@ -259,10 +259,10 @@ Factory `AGENTS.md`: keep it short. Describe the layout and the design rules abo
    in the browser, and list the model slugs with `agy models`.
 2. Create the plugin that carries the factory into `agy`. It works like the Claude Code plugin:
    ```bash
-   mkdir -p adapters/agy/plugin
-   ln -s ../../../skills adapters/agy/plugin/skills       # the neutral skills, not a copy
+   mkdir -p harnesses/agy/plugin
+   ln -s ../../../skills harnesses/agy/plugin/skills       # the neutral skills, not a copy
    ```
-   `adapters/agy/plugin/plugin.json`:
+   `harnesses/agy/plugin/plugin.json`:
    ```json
    { "name": "factory", "description": "Factory skills and guards" }
    ```
@@ -273,17 +273,17 @@ Factory `AGENTS.md`: keep it short. Describe the layout and the design rules abo
    itself. The hook is added in Module 2.
 3. For interactive sessions, install the plugin from its local directory:
    ```bash
-   agy plugin install ~/factory-model/adapters/agy/plugin
+   agy plugin install ~/factory-model/harnesses/agy/plugin
    agy plugin list                     # factory should be listed, with its skills
    ```
    Don't use `agy plugin link`. It works on plugin *marketplaces* (it needs a marketplace name
    and a target) and doesn't link a local folder.
 4. `install` copies the plugin into `~/.gemini/antigravity-cli/plugins/factory/`, so reinstall
    after every change to the factory's skills or hooks:
-   `agy plugin uninstall factory && agy plugin install ~/factory-model/adapters/agy/plugin`.
+   `agy plugin uninstall factory && agy plugin install ~/factory-model/harnesses/agy/plugin`.
    **Test this:** whether the copy follows the relative `skills` symlink. If `agy plugin list`
    shows no skills, install from a resolved copy instead:
-   `cp -rL ~/factory-model/adapters/agy/plugin /tmp/factory-plugin && agy plugin install /tmp/factory-plugin`.
+   `cp -rL ~/factory-model/harnesses/agy/plugin /tmp/factory-plugin && agy plugin install /tmp/factory-plugin`.
 5. Models depend on how you sign in. A Google account plan offers Gemini plus some Claude and
    GPT-OSS models (see the `models` page). An API key, which the sandboxed workers use
    (Module 2), gives Gemini only.
@@ -604,17 +604,17 @@ each owned by the part of the system it belongs to:
 |---|---|---|
 | Toolchain | Product: `toolchain.Containerfile` (contract item 4) | The OS and whatever the product needs to build and test |
 | Base | Factory core: `sandbox/Containerfile` | git, jq, curl: what the agents, the hook wrappers and the installers need |
-| One per harness | Adapter: `adapters/<harness>/Containerfile` | That harness and its runtime (Pi brings Node, Claude Code is a single binary) |
+| One per harness | Harness: `harnesses/<harness>/Containerfile` | That harness and its runtime (Pi brings Node, Claude Code is a single binary) |
 
 `bin/build-worker` stacks them into one worker image per product, `factory-worker-<product>`,
 with only the harnesses you use. That's how a product gets plugged into the factory. The product
 never mentions a harness, the core never names a product or a harness, and each harness's
-install lives in its adapter.
+install lives in its `harnesses/<harness>/`.
 
 The order isn't arbitrary. A Containerfile has exactly one `FROM`, so the bottom layer has to be
 the one that can't be installed onto something else: the product's, which brings the OS and a
 toolchain that could be anything. The factory's layers install onto any Debian or Ubuntu base.
-The factory's *code* (guards, roles, adapters, routing) isn't in the image at all. `bin/sandbox`
+The factory's *code* (guards, roles, harnesses, routing) isn't in the image at all. `bin/sandbox`
 mounts it read-only at run time, so changing a guard needs no rebuild.
 
 **Backends**, chosen with `SANDBOX=`:
@@ -792,7 +792,7 @@ CMD ["bash"]
 toolchain image may switch to a non-root user. At run time, `bin/sandbox` picks the user anyway.
 Clearing `ENTRYPOINT` lets the sandbox run its command directly.
 
-Each adapter adds an `adapters/<harness>/Containerfile` with the same shape: `ARG BASE_IMAGE`,
+Each harness adds a `harnesses/<harness>/Containerfile` with the same shape: `ARG BASE_IMAGE`,
 `FROM ${BASE_IMAGE}`, then that harness's install. The harness-specific steps below give one per
 harness. Pin the exact harness version in it, so every product's image runs the same harness.
 
@@ -804,7 +804,7 @@ harness. Pin the exact harness version in it, so every product's image runs the 
 # Builds the worker image for one product, one layer at a time, each FROM the previous one:
 #   toolchain   the product's toolchain.Containerfile, as committed on main
 #   base        the factory base layer, sandbox/Containerfile
-#   <harness>   adapters/<harness>/Containerfile, for each harness named (default: those in config/routing.json)
+#   <harness>   harnesses/<harness>/Containerfile, for each harness named (default: those in config/routing.json)
 # Layers are tagged factory-worker-<product>:<layer>; the last is also tagged :latest, which bin/sandbox runs.
 set -euo pipefail
 FACTORY_HOME="$(cd "$(dirname "$0")/.." && pwd)"
@@ -825,8 +825,8 @@ fi
 [ ${#harnesses[@]} -gt 0 ] \
   || { echo "build-worker: name the harnesses, or list them in config/routing.json" >&2; exit 2; }
 for h in "${harnesses[@]}"; do
-  [ -f "$FACTORY_HOME/adapters/$h/Containerfile" ] \
-    || { echo "build-worker: adapters/$h/Containerfile is missing" >&2; exit 2; }
+  [ -f "$FACTORY_HOME/harnesses/$h/Containerfile" ] \
+    || { echo "build-worker: harnesses/$h/Containerfile is missing" >&2; exit 2; }
 done
 
 # build from main, like fan-out: uncommitted changes never reach the image
@@ -839,7 +839,7 @@ img="factory-worker-$product"
 "$engine" build -t "$img:toolchain" -f "$src/toolchain.Containerfile" "$src"
 prev=toolchain
 for layer in base "${harnesses[@]}"; do
-  if [ "$layer" = base ]; then dir="$FACTORY_HOME/sandbox"; else dir="$FACTORY_HOME/adapters/$layer"; fi
+  if [ "$layer" = base ]; then dir="$FACTORY_HOME/sandbox"; else dir="$FACTORY_HOME/harnesses/$layer"; fi
   "$engine" build -t "$img:$layer" --build-arg BASE_IMAGE="$img:$prev" -f "$dir/Containerfile" "$dir"
   prev=$layer
 done
@@ -986,7 +986,7 @@ this guard. Where they live depends on the product, and the factory holds no pro
 The product's `AGENTS.md` lists them under "Never touch", and the reviewer checks the diff.
 
 **Always block with exit code `2`.** Claude Code and Codex treat any other non-zero exit as a
-hook error and let the action through. Pi's adapter checks for any non-zero exit, but use `2`
+hook error and let the action through. Pi's extension checks for any non-zero exit, but use `2`
 everywhere so one convention works for all harnesses. (Antigravity blocks through a JSON answer
 instead. Its wrapper translates.)
 
@@ -1043,12 +1043,12 @@ and one that must be blocked.
 
 ### Harness-specific steps
 
-Each adapter only translates the harness's "about to run a tool" event into a call to the
+Each harness's integration only translates its "about to run a tool" event into a call to the
 neutral guard scripts.
 
 **Pi:**
 
-1. `adapters/pi/extensions/factory-guards.ts`:
+1. `harnesses/pi/extensions/factory-guards.ts`:
 
 ```ts
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -1072,7 +1072,7 @@ export default function (pi: ExtensionAPI) {
 }
 ```
 
-2. `adapters/pi/Containerfile`, the Pi layer of the worker image. Pi is a Node program, so the
+2. `harnesses/pi/Containerfile`, the Pi layer of the worker image. Pi is a Node program, so the
    layer brings the factory's own Node. It keeps that Node off the `PATH`, so it never replaces a
    Node the product uses, and a product in another language doesn't get one. A small launcher runs
    Pi on it:
@@ -1092,11 +1092,11 @@ export default function (pi: ExtensionAPI) {
 3. For `SANDBOX=bwrap`, add your Node install to `SANDBOX_RO_PATHS` if it isn't system-wide
    (for example, an nvm directory).
 4. Try it inside the sandbox:
-   `bin/sandbox "$wt" "$rd" -- pi --no-extensions -e "$FACTORY_HOME/adapters/pi/extensions/factory-guards.ts"`.
+   `bin/sandbox "$wt" "$rd" -- pi --no-extensions -e "$FACTORY_HOME/harnesses/pi/extensions/factory-guards.ts"`.
 
 **Claude Code:**
 
-1. `adapters/claude/plugin/hooks/guard.sh`, a `PreToolUse` hook. Claude Code passes the tool call
+1. `harnesses/claude/plugin/hooks/guard.sh`, a `PreToolUse` hook. Claude Code passes the tool call
    as JSON on stdin. Exit `2` blocks the call, and stderr is shown to the model:
    ```bash
    #!/usr/bin/env bash
@@ -1114,7 +1114,7 @@ export default function (pi: ExtensionAPI) {
    esac
    exit 0
    ```
-2. `adapters/claude/plugin/hooks/hooks.json` registers it:
+2. `harnesses/claude/plugin/hooks/hooks.json` registers it:
    ```json
    {
      "hooks": {
@@ -1127,7 +1127,7 @@ export default function (pi: ExtensionAPI) {
    ```
    Because the hooks ship in the plugin, they run in every session that loads it, both
    interactive and headless.
-3. `adapters/claude/Containerfile`, the Claude Code layer. The npm package is a single native
+3. `harnesses/claude/Containerfile`, the Claude Code layer. The npm package is a single native
    binary, so the layer copies that binary out of a throwaway stage. npm only serves as the pinned
    download, and the worker gets no Node:
    ```dockerfile
@@ -1148,12 +1148,12 @@ export default function (pi: ExtensionAPI) {
 5. For `SANDBOX=bwrap` with the native installer, add `~/.local/bin` and `~/.local/share/claude`
    to `SANDBOX_RO_PATHS`.
 6. Try it inside the sandbox:
-   `bin/sandbox "$wt" "$rd" -- claude --plugin-dir "$FACTORY_HOME/adapters/claude/plugin" --setting-sources user`.
+   `bin/sandbox "$wt" "$rd" -- claude --plugin-dir "$FACTORY_HOME/harnesses/claude/plugin" --setting-sources user`.
    Check with `/hooks` that the guard is registered.
 
 **Codex:**
 
-1. `adapters/codex/guard.sh`, a `PreToolUse` hook. File edits arrive as an `apply_patch` call
+1. `harnesses/codex/guard.sh`, a `PreToolUse` hook. File edits arrive as an `apply_patch` call
    whose `tool_input.command` is the patch text, so the wrapper pulls the paths out of it:
    ```bash
    #!/usr/bin/env bash
@@ -1167,20 +1167,20 @@ export default function (pi: ExtensionAPI) {
          while read -r path; do "$FACTORY_HOME/guards/files.sh" "$path" || exit 2; done ;;
    esac
    ```
-2. `adapters/codex/hooks.json` registers it:
+2. `harnesses/codex/hooks.json` registers it:
    ```json
    {
      "hooks": {
        "PreToolUse": [
          { "matcher": "Bash|apply_patch|Edit|Write",
-           "hooks": [{ "type": "command", "command": "$FACTORY_HOME/adapters/codex/guard.sh" }] }
+           "hooks": [{ "type": "command", "command": "$FACTORY_HOME/harnesses/codex/guard.sh" }] }
        ]
      }
    }
    ```
-   The adapter copies it into each run's `CODEX_HOME` (Module 3). For interactive use, copy it to
+   `harnesses/codex/run.sh` copies it into each run's `CODEX_HOME` (Module 3). For interactive use, copy it to
    `~/.codex/hooks.json` and approve it with `/hooks`: Codex only runs hooks you've trusted.
-3. `adapters/codex/Containerfile`, the Codex layer. Its launcher is a Node script, so it brings the
+3. `harnesses/codex/Containerfile`, the Codex layer. Its launcher is a Node script, so it brings the
    factory's Node the same way the Pi layer does. Both copy the same files from the same image, so
    using both harnesses is fine:
    ```dockerfile
@@ -1206,7 +1206,7 @@ export default function (pi: ExtensionAPI) {
 
 **Antigravity (`agy`):**
 
-1. `adapters/agy/plugin/guard.sh`, a `PreToolUse` hook. `agy` passes camelCase JSON on stdin,
+1. `harnesses/agy/plugin/guard.sh`, a `PreToolUse` hook. `agy` passes camelCase JSON on stdin,
    with the tool in `toolCall.name` and its arguments in `toolCall.args`. **It blocks through a
    JSON decision on stdout, not through an exit code**, so this wrapper converts the guard's
    result:
@@ -1232,18 +1232,18 @@ export default function (pi: ExtensionAPI) {
    allows the tool execution" and could get around a read-only role's deny list (Module 3). The
    wrapper also **fails closed**: if a guard crashes with any non-zero exit, the call is denied.
    That's the opposite of the exit-code harnesses.
-2. `adapters/agy/plugin/hooks.json` registers it:
+2. `harnesses/agy/plugin/hooks.json` registers it:
    ```json
    {
      "factory-guards": {
        "PreToolUse": [
          { "matcher": "run_command|write_to_file|replace_file_content|multi_replace_file_content",
-           "hooks": [{ "type": "command", "command": "$FACTORY_HOME/adapters/agy/plugin/guard.sh", "timeout": 10 }] }
+           "hooks": [{ "type": "command", "command": "$FACTORY_HOME/harnesses/agy/plugin/guard.sh", "timeout": 10 }] }
        ]
      }
    }
    ```
-3. `adapters/agy/Containerfile`, the Antigravity layer. The installer writes to `~/.local/bin` of
+3. `harnesses/agy/Containerfile`, the Antigravity layer. The installer writes to `~/.local/bin` of
    the build user (root), so the layer moves the binary onto the system `PATH`:
    ```dockerfile
    # Antigravity harness layer. Built FROM the factory base layer by bin/build-worker.
@@ -1279,8 +1279,8 @@ export default function (pi: ExtensionAPI) {
    it a throwaway `HOME` with the API-key setting and the plugin installed:
    ```bash
    h="$rd/agy"; mkdir -p "$h/.gemini/antigravity-cli"
-   cp "$FACTORY_HOME/adapters/agy/settings.full.json" "$h/.gemini/antigravity-cli/settings.json"
-   cp -rL "$FACTORY_HOME/adapters/agy/plugin" "$h/factory-plugin"      # resolves the skills symlink
+   cp "$FACTORY_HOME/harnesses/agy/settings.full.json" "$h/.gemini/antigravity-cli/settings.json"
+   cp -rL "$FACTORY_HOME/harnesses/agy/plugin" "$h/factory-plugin"      # resolves the skills symlink
    bin/sandbox "$wt" "$rd" -- env HOME="$h" agy plugin install "$h/factory-plugin"
    bin/sandbox "$wt" "$rd" -- env HOME="$h" agy --dangerously-skip-permissions
    ```
@@ -1339,7 +1339,7 @@ Routing principles:
 - **Read-only roles get read-only tools**, enforced by the tool allowlist rather than by the prompt.
 
 Each routing entry names a harness, so the rest of the entry uses **that harness's vocabulary**:
-model IDs, tool names and the access setting. The adapter only reads the keys it understands.
+model IDs, tool names and the access setting. The harness's `run.sh` only reads the keys it understands.
 The neutral keys are `harness`, `model` and `output` (`events` or `text`).
 
 A complete Claude-only routing (for a single Claude subscription) is in `config/routing.claude.json`;
@@ -1380,13 +1380,13 @@ harness=$(jq -r .harness <<<"$cfg")
 [ -f "$FACTORY_HOME/roles/$role.md" ] || { echo "agent-run: no role prompt roles/$role.md" >&2; exit 2; }
 mkdir -p "$rundir"
 # System prompt: the product's instructions as committed on main, then the role prompt.
-# Adapters pass this file on; they never read AGENTS.md or roles/ themselves.
+# Harness runners pass this file on; they never read AGENTS.md or roles/ themselves.
 { git -C "$workdir" show main:AGENTS.md \
     || { echo "agent-run: AGENTS.md is not committed on main (product contract, Step 2)" >&2; exit 1; }
   echo; cat "$FACTORY_HOME/roles/$role.md"; } > "$rundir/$role.system.md"
 echo "$(date -Is) $role $(jq -r .model <<<"$cfg") sandbox=${SANDBOX:-docker}" >> "$rundir/calls.log"
 exec "$FACTORY_HOME/bin/sandbox" --job "$role" "$workdir" "$rundir" -- \
-     "$FACTORY_HOME/adapters/$harness/run.sh" "$cfg" "$role" "$workdir" "$prompt" "$rundir"
+     "$FACTORY_HOME/harnesses/$harness/run.sh" "$cfg" "$role" "$workdir" "$prompt" "$rundir"
 ```
 
 The harness always runs inside `bin/sandbox`, so every role, model and harness gets the same
@@ -1394,7 +1394,7 @@ isolation. Prompt files have to be inside the worktree or the run directory, bec
 else is mounted.
 
 **Product instructions come from the factory, not from the harness.** Every harness can find
-`AGENTS.md` on its own, but the adapters switch that discovery off together with the rest of the
+`AGENTS.md` on its own, but the harness runners switch that discovery off together with the rest of the
 project config (Claude Code's `--setting-sources user` drops `CLAUDE.md` and `AGENTS.md` along
 with `.claude/settings.json`; a marker test showed it). So `agent-run` composes
 `$rundir/$role.system.md` once, for every harness. It reads `AGENTS.md` from `main`, not from the
@@ -1404,10 +1404,10 @@ the change in its diff, and it takes effect after merge. Only the root `AGENTS.m
 nested ones in subdirectories aren't. A harness that also loads `AGENTS.md` by itself sees it
 twice, which costs tokens but nothing else.
 
-### The adapter contract
+### The harness contract
 
 The full contract, including the image layer and the guard wiring from Module 2, is in
-`docs/adapter/adapter-contract.md`. For `run.sh`: every `adapters/<harness>/run.sh` takes the same
+`docs/harness/harness-contract.md`. For `run.sh`: every `harnesses/<harness>/run.sh` takes the same
 five arguments (`cfg role workdir prompt rundir`) and must:
 
 1. Run the agent in `workdir`, with the prompt from the `prompt` file and the system prompt from
@@ -1425,7 +1425,7 @@ five arguments (`cfg role workdir prompt rundir`) and must:
 **Pi:**
 
 1. Routing entries: `"model": "<provider>/<model>:<thinking>"`, `"tools": "read,grep,find,ls"`.
-2. `adapters/pi/run.sh`:
+2. `harnesses/pi/run.sh`:
 
 ```bash
 #!/usr/bin/env bash
@@ -1437,7 +1437,7 @@ output=$(jq -r '.output // "events"' <<<"$cfg")
 
 args=(--model "$model" --tools "$tools"
       --no-approve                                # ignore project-local .pi config the agent could have written
-      --no-extensions -e "$FACTORY_HOME/adapters/pi/extensions/factory-guards.ts"
+      --no-extensions -e "$FACTORY_HOME/harnesses/pi/extensions/factory-guards.ts"
       --no-skills --skill "$FACTORY_HOME/skills"  # same skills every run, whatever is installed
       --append-system-prompt "$rundir/$role.system.md"
       --session-dir "$rundir/sessions/$role")
@@ -1463,7 +1463,7 @@ what is installed on the machine.
    "reviewer":    { "harness": "claude", "model": "opus", "effort": "high",
                     "tools": "Read,Grep,Glob", "output": "text" }
    ```
-2. `adapters/claude/run.sh`:
+2. `harnesses/claude/run.sh`:
    ```bash
    #!/usr/bin/env bash
    set -euo pipefail
@@ -1480,7 +1480,7 @@ what is installed on the machine.
          --permission-mode bypassPermissions          # bin/sandbox is the boundary; hooks still run
          --setting-sources user                       # ignore .claude/, CLAUDE.md, AGENTS.md in the worktree
          --strict-mcp-config                          # ignore .mcp.json in the worktree
-         --plugin-dir "$FACTORY_HOME/adapters/claude/plugin"   # guards + skills, same every run
+         --plugin-dir "$FACTORY_HOME/harnesses/claude/plugin"   # guards + skills, same every run
          --append-system-prompt-file "$rundir/$role.system.md")   # AGENTS.md from main + role
    [ -n "$budget" ] && args+=(--max-budget-usd "$budget")
    [ -n "${CONTINUE:-}" ] && args+=(--continue)
@@ -1506,7 +1506,7 @@ what is installed on the machine.
    "reviewer": { "harness": "codex", "model": "<openai-model>", "effort": "high",
                  "sandbox": "read-only", "output": "text" }
    ```
-2. `adapters/codex/run.sh`:
+2. `harnesses/codex/run.sh`:
    ```bash
    #!/usr/bin/env bash
    set -euo pipefail
@@ -1518,7 +1518,7 @@ what is installed on the machine.
 
    export CODEX_HOME="$rundir/codex/$role"              # sessions per role; host ~/.codex never used
    mkdir -p "$CODEX_HOME/skills"
-   cp "$FACTORY_HOME/adapters/codex/"{config.toml,hooks.json} "$CODEX_HOME/"
+   cp "$FACTORY_HOME/harnesses/codex/"{config.toml,hooks.json} "$CODEX_HOME/"
    cp -r "$FACTORY_HOME/skills/." "$CODEX_HOME/skills/"  # same skills every run
 
    args=(-m "$model" -c "model_reasoning_effort=\"$effort\"" -C "$workdir"
@@ -1558,16 +1558,16 @@ what is installed on the machine.
 2. Two settings files select the access level. Both set `modelProvider` for API-key auth
    (Module 2). `agy` has no tool allowlist flag, so read-only is a `deny` list. Deny rules
    override everything else ("Deny > Ask > Allow"), including the default that auto-allows writes
-   inside the workspace. `adapters/agy/settings.read-only.json`:
+   inside the workspace. `harnesses/agy/settings.read-only.json`:
    ```json
    { "modelProvider": "gemini", "enableTelemetry": false,
      "permissions": { "deny": ["write_file(*)", "command(*)", "execute_url(*)", "mcp(*)"] } }
    ```
-   `adapters/agy/settings.full.json`: `{ "modelProvider": "gemini", "enableTelemetry": false }`.
+   `harnesses/agy/settings.full.json`: `{ "modelProvider": "gemini", "enableTelemetry": false }`.
    Full-access roles run with `--dangerously-skip-permissions` instead. Reading inside the
    workspace is allowed by default, so the read-only role needs no `allow` rule. Don't add
    `read_file(*)`, which would allow reading every file on the system.
-3. `adapters/agy/run.sh`:
+3. `harnesses/agy/run.sh`:
    ```bash
    #!/usr/bin/env bash
    set -euo pipefail
@@ -1583,8 +1583,8 @@ what is installed on the machine.
    conf="$HOME/.gemini/antigravity-cli"
    if [ ! -f "$conf/settings.json" ]; then
      mkdir -p "$conf"
-     cp "$FACTORY_HOME/adapters/agy/settings.$access.json" "$conf/settings.json"
-     cp -rL "$FACTORY_HOME/adapters/agy/plugin" "$HOME/factory-plugin"   # -L resolves the skills symlink
+     cp "$FACTORY_HOME/harnesses/agy/settings.$access.json" "$conf/settings.json"
+     cp -rL "$FACTORY_HOME/harnesses/agy/plugin" "$HOME/factory-plugin"   # -L resolves the skills symlink
      agy plugin install "$HOME/factory-plugin" >&2
    fi
 
@@ -1683,7 +1683,7 @@ see only the verify output, not the task or the dependency rule.
 (ask for something the tests will reject) and watch the fix rounds and the escalation happen.
 
 **Done when:** you switch the implementer to another provider by editing only `routing.json`,
-and the same task still goes green. Once a second adapter exists, do the same for the
+and the same task still goes green. Once a second harness exists, do the same for the
 **harness**: change only `"harness"` (and its model ID and harness-specific keys) and the task
 still goes green.
 
@@ -1773,7 +1773,7 @@ credentials, and `bin/start` also sets `FACTORY_HOME`, which the skill uses to f
 
 1. Start factory sessions through `bin/start`, so they get `FACTORY_HOME` and the credentials:
    ```bash
-   ~/factory-model/bin/start claude --plugin-dir ~/factory-model/adapters/claude/plugin
+   ~/factory-model/bin/start claude --plugin-dir ~/factory-model/harnesses/claude/plugin
    ```
    The session then signs in with the token from `~/.config/factory/env` (same subscription) and
    can read every secret in that file, as the orchestrator can. Plain `claude` stays unchanged.
@@ -2089,7 +2089,7 @@ Rules:
 
 ### Harness-specific steps
 
-All three adapters keep their session state under `$rundir`, so parallel workers never share
+All three harnesses keep their session state under `$rundir`, so parallel workers never share
 sessions. What differs is how much parallelism your account can take.
 
 **Pi:**
@@ -2165,7 +2165,7 @@ approvals and your guards are what protect you here.
 **Claude Code:**
 
 1. In the product repo, `~/factory-model/bin/start claude --plugin-dir
-   ~/factory-model/adapters/claude/plugin --model opus`, then `/factory:orchestrate
+   ~/factory-model/harnesses/claude/plugin --model opus`, then `/factory:orchestrate
    docs/specs/NNN-name`.
 2. Allow the factory scripts once, so it doesn't stop at every batch: add
    `Bash(~/factory-model/bin/*)` to the allow list in your user settings. Leave everything else
@@ -2215,11 +2215,11 @@ Classify every failure and fix it in **the matching layer**:
 | Bad code passed | a test, `scripts/verify`, or the reviewer role |
 | Task was badly scoped | the `plan` skill rules / task template |
 | One model keeps failing one kind of task | `routing.json` |
-| A harness ignored a guard, flag or config | that harness's adapter (`adapters/<name>/`) |
+| A harness ignored a guard, flag or config | that harness's directory (`harnesses/<name>/`) |
 
 `skills/retro/`: reads recent `runs/`, reports and the factory log, then proposes concrete
 factory changes. You approve them. Run it in the factory repo (Claude Code: in `~/factory-model`,
-`bin/start claude --plugin-dir adapters/claude/plugin --model opus`, then `/factory:retro`).
+`bin/start claude --plugin-dir harnesses/claude/plugin --model opus`, then `/factory:retro`).
 
 The orchestrator appends to the log, with `fix: pending`; retro fills in the fix. The log's
 header in `docs/factory-log.md` defines the line format both skills use.
@@ -2239,11 +2239,11 @@ skill (outliers and patterns).
 
 **Build:**
 
-1. **A parser per harness**, `adapters/<harness>/metrics.sh <events-file>` (adapter contract,
+1. **A parser per harness**, `harnesses/<harness>/metrics.sh <events-file>` (harness contract,
    Step 6): one tab-separated row per call, in call order:
    `turns duration_s tokens_in tokens_out tokens_cached cost_usd error`. The parsers are the
    only harness-specific part. Every role must leave its usage in `$role.events.jsonl`, including
-   roles with `output: text` such as the reviewer: the adapter appends the harness's result there
+   roles with `output: text` such as the reviewer: the harness's `run.sh` appends the harness's result there
    too, not only the final answer to `$role.out.md`.
 2. **`bin/agent-run` records the harness** in each `calls.log` line (`harness=<name>`), so the
    right parser is picked even after `config/routing.json` changes.
@@ -2262,7 +2262,7 @@ The Claude Code parser:
 ```bash
 #!/usr/bin/env bash
 # usage: metrics.sh <events-file>
-# One tab-separated row per call, in call order (adapter contract, Step 6):
+# One tab-separated row per call, in call order (harness contract, Step 6):
 #   turns  duration_s  tokens_in  tokens_out  tokens_cached  cost_usd  error(0|1)
 # Claude Code ends every call with a `result` event. A call that continues a session reports the
 # session's totals, earlier calls included (Claude Code 2.1.277+), so a result in the same session
@@ -2291,7 +2291,7 @@ jq -Rrn '
 #!/usr/bin/env bash
 # usage: metrics [--tsv] [dir...]   (dirs: runs, fan-out runs or task run dirs; default: all of runs/)
 # Turns run logs into numbers. Each call in a task's calls.log is matched with a row from its
-# harness's parser (adapters/<harness>/metrics.sh), in call order. Prints:
+# harness's parser (harnesses/<harness>/metrics.sh), in call order. Prints:
 #   per task:  status, verdict, implementer model, calls, fix rounds, escalation, review rounds with
 #              changes-needed, turns, duration, cost; most turns first, so outliers lead
 #   per role × harness × model: calls, turns, duration, tokens, cost, and for implementers the pass
@@ -2316,7 +2316,7 @@ calls() {
       h=$(sed -n 's/.*harness=\([^ ]*\).*/\1/p' <<<"$rest")
       [ -n "$h" ] || h=$(jq -r --arg r "$role" '.roles[$r].harness // empty' "$routing")   # logs before harness= was recorded
       if [ -z "${rows[$role]+x}" ]; then
-        p="$FACTORY_HOME/adapters/$h/metrics.sh"
+        p="$FACTORY_HOME/harnesses/$h/metrics.sh"
         if [ -x "$p" ] && [ -f "$d/$role.events.jsonl" ]; then rows[$role]=$("$p" "$d/$role.events.jsonl" || true)
         else rows[$role]=""; fi
         used[$role]=0
@@ -2430,8 +2430,8 @@ reports no `NO DATA` calls for it, and retro has used the numbers in a proposal.
 ## Module 9: Evals, decisions backed by numbers (postponed)
 
 **Status:** designed, not built. Build it when you want to change routing or a role prompt and
-real runs can't tell you whether the change helped, or before a big change to `run-task` or an
-adapter.
+real runs can't tell you whether the change helped, or before a big change to `run-task` or a
+harness's `run.sh`.
 
 **Goal:** a change to `config/routing.json`, a role prompt or a factory script is backed by eval
 numbers: the same frozen tasks, run before and after.
@@ -2553,8 +2553,8 @@ rewriting them for another model only loses detail. The implementer reads your w
      Nothing else in the factory knows which forge a product uses. `fan-out` calls
      `bin/forge name` before a batch, so a broken file stops it before anything runs.
 
-2. **The forge contract and `forges/<name>/`.** A new kind of plug-in, next to `adapters/` but
-   separate from it: adapters wrap harnesses, forges wrap git hosts. Everything specific to one
+2. **The forge contract and `forges/<name>/`.** A new kind of plug-in, next to `harnesses/` but
+   separate from it: `harnesses/` wraps harnesses, `forges/` wraps git hosts. Everything specific to one
    forge (CLI, API, auth checks) lives only in `forges/<name>/`, the same rule as `AGENTS.md`
    rule 2 for harnesses. `docs/forge/forge-contract.md` defines five scripts, each taking
    `<product-dir> <task-run-dir>` (the run dir holds `worktree`, `REPORT.md` and the reviews; the
@@ -2808,7 +2808,7 @@ and 3. Your approvals are column moves: `open` → `todo` approves the story, `r
    `bin/lib/properties.sh` (built), with `bin/tracker`'s own patterns: `tracker.project` may
    contain `/`. Keys only one tracker uses are checked by that tracker.
 
-2. **The tracker contract and `trackers/<name>/`.** A third kind of plug-in, next to `adapters/`
+2. **The tracker contract and `trackers/<name>/`.** A third kind of plug-in, next to `harnesses/`
    and `forges/`. Six scripts (`items`, `read`, `write`, `move`, `comment`, `comments`), each
    doing one call or a few, with no logic of its own beyond mapping the tracker's statuses, keys
    and bodies to the contract's. `AGENTS.md` rule 2 covers `trackers/` the same way it covers
@@ -2991,7 +2991,7 @@ reviewing pull requests: no session, no git command.
 
 | Module | What you gain |
 |---|---|
-| 0–1 | The neutral factory, its adapters, and an agent-ready product |
+| 0–1 | The neutral factory, its harnesses, and an agent-ready product |
 | 2 | Isolation and guards that work with any harness |
 | 3 | **One runner, any model, done means verified (the foundation)** |
 | 4–5 | Repeatable work orders and cross-model review |
@@ -3003,5 +3003,5 @@ reviewing pull requests: no session, no git command.
 | 11 | The board drives the factory: stories and tasks in an issue tracker, your approvals as column moves |
 
 Adding another harness later means following the "harness-specific steps" of each module for it:
-an `adapters/<name>/Containerfile`, a guard wrapper, `adapters/<name>/run.sh` that meets the adapter contract, and
-`adapters/<name>/metrics.sh`. Nothing in the neutral core changes.
+a `harnesses/<name>/Containerfile`, a guard wrapper, `harnesses/<name>/run.sh` that meets the harness contract, and
+`harnesses/<name>/metrics.sh`. Nothing in the neutral core changes.

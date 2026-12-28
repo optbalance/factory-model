@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # usage: metrics.sh <events-file>
-# One tab-separated row per call, in call order (adapter contract, Step 6):
+# One tab-separated row per call, in call order (harness contract, Step 6):
 #   turns  duration_s  tokens_in  tokens_out  tokens_cached  cost_usd  error(0|1)
 # Claude Code ends every call with a `result` event. A call that continues a session reports the
 # session's totals, earlier calls included (Claude Code 2.1.277+), so a result in the same session

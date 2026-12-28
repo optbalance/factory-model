@@ -1,8 +1,8 @@
 # Forge contract
 
 What every `forges/<name>/` must provide. A forge is where you review a finished task and merge
-it: `local` (your terminal, through `bin/review`) or a git host such as GitHub. Adapters wrap
-harnesses; forges wrap git hosts. The design is in `docs/how-to/building-the-factory.md`,
+it: `local` (your terminal, through `bin/review`) or a git host such as GitHub. `harnesses/`
+wraps harnesses; `forges/` wraps git hosts. The design is in `docs/how-to/building-the-factory.md`,
 Module 10.
 
 Everything specific to one forge (its CLI, API, URLs, auth checks) lives only in

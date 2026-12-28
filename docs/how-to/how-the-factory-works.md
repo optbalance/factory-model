@@ -13,7 +13,7 @@ The big picture in diagrams: which directories exist, where things run, and what
 ├── config/                      routing.json (role → harness + model), sandbox-env (allowed env vars)
 ├── roles/ skills/ guards/       role prompts, skills, guard scripts
 ├── sandbox/Containerfile        factory base layer of the worker image
-├── adapters/<harness>/          everything harness-specific, incl. that harness's image layer
+├── harnesses/<harness>/         everything harness-specific, incl. that harness's image layer
 ├── forges/<forge>/              everything specific to a git host (local, github)
 ├── trackers/<tracker>/          everything specific to an issue tracker (files, linear)
 └── runs/<run>/<task>/           logs of each run: briefs, calls.log, verify.log, status, review
@@ -113,8 +113,8 @@ each built `FROM` the one below:
 flowchart BT
   T["toolchain<br/>product's toolchain.Containerfile<br/>OS + JDK/Gradle, Node, ..."]
   B["base<br/>factory's sandbox/Containerfile<br/>git, jq, curl"]
-  H1["pi<br/>adapters/pi/Containerfile"]
-  H2["claude<br/>adapters/claude/Containerfile"]
+  H1["pi<br/>harnesses/pi/Containerfile"]
+  H2["claude<br/>harnesses/claude/Containerfile"]
   T --> B --> H1 --> H2
   H2 -. "tagged :latest" .-> IMG(["factory-worker-&lt;product&gt;"])
 ```

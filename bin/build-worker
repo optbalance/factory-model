@@ -3,7 +3,7 @@
 # Builds the worker image for one product, one layer at a time, each FROM the previous one:
 #   toolchain   the product's toolchain.Containerfile (bin/lib/product.sh); the build context is main
 #   base        the factory base layer, sandbox/Containerfile
-#   <harness>   adapters/<harness>/Containerfile, for each harness named (default: those in config/routing.json)
+#   <harness>   harnesses/<harness>/Containerfile, for each harness named (default: those in config/routing.json)
 # Layers are tagged factory-worker-<product>:<layer>; the last is also tagged :latest, which bin/sandbox runs.
 set -euo pipefail
 FACTORY_HOME="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,8 +24,8 @@ fi
 [ ${#harnesses[@]} -gt 0 ] \
   || { echo "build-worker: name the harnesses, or list them in config/routing.json" >&2; exit 2; }
 for h in "${harnesses[@]}"; do
-  [ -f "$FACTORY_HOME/adapters/$h/Containerfile" ] \
-    || { echo "build-worker: adapters/$h/Containerfile is missing" >&2; exit 2; }
+  [ -f "$FACTORY_HOME/harnesses/$h/Containerfile" ] \
+    || { echo "build-worker: harnesses/$h/Containerfile is missing" >&2; exit 2; }
 done
 
 # build from main, like fan-out: uncommitted changes never reach the image
@@ -39,7 +39,7 @@ img="factory-worker-$product"
 "$engine" build -t "$img:toolchain" -f "$src/toolchain.Containerfile" "$src"
 prev=toolchain
 for layer in base "${harnesses[@]}"; do
-  if [ "$layer" = base ]; then dir="$FACTORY_HOME/sandbox"; else dir="$FACTORY_HOME/adapters/$layer"; fi
+  if [ "$layer" = base ]; then dir="$FACTORY_HOME/sandbox"; else dir="$FACTORY_HOME/harnesses/$layer"; fi
   "$engine" build -t "$img:$layer" --build-arg BASE_IMAGE="$img:$prev" -f "$dir/Containerfile" "$dir"
   prev=$layer
 done

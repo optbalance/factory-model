@@ -82,7 +82,7 @@ Free wins first, trade-offs after. "Where it lives" is where you configure it in
 | # | Lever | Effect | Where it lives |
 |---|---|---|---|
 | 1 | **Short, fresh sessions per task.** One task per session; never run sessions to 300k+ tokens | Largest. Cost per turn grows with context size | Task templates, `bin/run-task` |
-| 2 | **Keep the cache warm.** Stable role prompts and tool lists, nothing that changes per run (timestamps, IDs) at the top of the prompt | Re-reads at ~5% of the input price. Broken caching costs ~10× | `roles/*.md`, the adapter |
+| 2 | **Keep the cache warm.** Stable role prompts and tool lists, nothing that changes per run (timestamps, IDs) at the top of the prompt | Re-reads at ~5% of the input price. Broken caching costs ~10× | `roles/*.md`, `harnesses/<harness>/run.sh` |
 | 3 | **Route models by role.** Strongest model only for planner and reviewer; cheapest model that passes evals for implementer and scout | 2–4× on the implementer volume | `config/routing.json` |
 | 4 | **Control effort.** Thinking tokens are billed as output. Low or medium effort for routine work | Large, because output is the expensive part | Model string in `config/routing.json` (`:low`, `:medium`, …) |
 | 5 | **Cut tool output.** Cap test and log output; let scripts summarize. Keep deterministic work in scripts | Medium | Guards, `scripts/verify`, wrappers |
@@ -154,7 +154,7 @@ also acts as a natural spending cap.
 
 | Option | Price / month | Usable from Pi? | Catch |
 |---|---|---|---|
-| Claude Pro / Max 5x / Max 20x | $20 / $100 / $200 | **No.** Since February 2026, Anthropic's terms allow subscription logins only in Claude Code and claude.ai. Pi's `/login` still offers it, but using it breaks the terms | Legitimate only through a **Claude Code adapter**. Heavy automated use hits the quotas |
+| Claude Pro / Max 5x / Max 20x | $20 / $100 / $200 | **No.** Since February 2026, Anthropic's terms allow subscription logins only in Claude Code and claude.ai. Pi's `/login` still offers it, but using it breaks the terms | Legitimate only through the **Claude Code harness** (`harnesses/claude/`). Heavy automated use hits the quotas |
 | ChatGPT Plus/Pro (Codex), GitHub Copilot | varies | Pi supports `/login` for both | Check each provider's current terms on third-party tools |
 | Coding plans: Z.ai GLM, MiniMax, Alibaba Qwen, Kimi | ~$10–50 | Through an OpenAI- or Anthropic-compatible endpoint, as a custom provider | Quotas in prompts per 5 hours. Servers in China. Supported-tool lists may not include Pi. Quotas and terms change often |
 
